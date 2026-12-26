@@ -1,0 +1,14 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "glean-app",
+  "compatibility_date": "2026-12-01",
+  "main": "../apps/api/src/index.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "app.glean.ianm.app", "custom_domain": true }],
+  "assets": {
+    "directory": "../apps/app/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"]
+  }
+}

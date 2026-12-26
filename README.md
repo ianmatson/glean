@@ -1,0 +1,66 @@
+# Glean
+
+Glean helps a learner practice a language with a speaker, even when the language has no online dictionary or established spelling. Prepare a lesson, listen together, record or import examples and return to the speaker’s voice during review.
+
+## Run locally
+
+Use Node.js 24 or newer and npm. From the repository root, run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the learning app](http://localhost:5173) or [the marketing site](http://localhost:5174). No Cloudflare account or model key is needed. Use the Indonesian sample lesson to try Glean without recording anyone.
+
+![The Six animals lesson with four pictures on the table and a dog selected for playback](apps/marketing/public/screens/interact-tablet.jpg)
+
+| Workspace | Local command | Intended production hostname |
+| --- | --- | --- |
+| [Learning app](apps/app) | `npm run dev:app` | `app.glean.ianm.app` |
+| [Marketing](apps/marketing) | `npm run dev:marketing` | `glean.ianm.app` |
+| [Hono API](apps/api) | `npm run dev:api` | `app.glean.ianm.app/api/*` |
+
+The two frontends build independently. The application Worker also handles the read-only `GET /api/health` endpoint.
+
+## Try an offline lesson
+
+Use the production build to test the offline cache. Run the following from the root.
+
+```sh
+npm run offline
+```
+
+Visit [the production preview](http://localhost:4173) once with the server running. When the app is ready for offline use, stop the server, reload and replay a recording. Microphone access requires permission and a secure context such as localhost or HTTPS.
+
+**Your material lives in this browser on this origin.** The development and preview servers use different ports, so each has a separate library. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
+
+Recordings can identify a speaker. Imported audio can also contain metadata from the original recorder. Keep identifiable material out of the sample lesson, screenshots, bug reports and source control.
+
+### Check recovery before using real recordings
+
+1. Make a short lesson with two pictures and one expression without a picture. Use disposable recordings. Leave one written form empty.
+2. Save two takes of the same item, choose one for listening practice, flag it and make a backup. Keep the original library intact.
+3. Open the same app in a fresh browser profile. Restore the backup, listen to both takes and check the selected take, flag and blank spelling.
+4. Restore the same file again. Check that no lesson or recording was duplicated. Close the app, disconnect and reopen it. Review should still play the selected take.
+
+Use a second profile or device for this check. Deleting the only local copy to test a backup puts that copy at risk.
+
+## Verify
+
+```sh
+npm run verify
+```
+
+This runs type checks, unit tests, builds, Wrangler dry runs and local routing tests. It never publishes either hostname. The [app](infra/app.jsonc) and [marketing](infra/marketing.jsonc) Workers have separate configurations. Deployment is a separate operation that makes the selected hostname public.
+
+The browser tests use an existing Google Chrome installation and Playwright’s WebKit. Close any previews on ports 4173 and 4174 before running the suite.
+
+```sh
+npx playwright install webkit
+npm run test:e2e
+```
+
+The microphone tests use a generated tone. Verify physical microphone input, audio interruptions and offline relaunch on the intended device before relying on it in the field.
+
+See [architecture and scope](docs/architecture.md) for the learning stages, data boundaries and future work. Only sample material belongs in this repository. The [sample credits](apps/app/public/animals/credits.txt) include source links for the CC0 photographs and the unmodified Lingua Libre pronunciations under CC BY-SA 4.0.

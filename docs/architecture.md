@@ -13,7 +13,15 @@ Each [Workers Custom Domain](https://developers.cloudflare.com/workers/configura
 
 In the first release, the browser stores the learner’s material locally. Visiting either hostname must never trigger a background upload of a user’s recordings. The API reports liveness only. A browser’s storage can be cleared, so an offline copy on one device is still a single copy.
 
-## What survives a lesson
+## What the pilot stores
+
+The browser keeps a single library in IndexedDB. A language can have many lessons. Each lesson has a level, ordered items and a list of items currently on the table. Each item keeps its reminder, optional written form, note, picture, recordings and preferred take. Practice changes a flag or a score. It never verifies the wording of an example.
+
+Words, Routines and Stories use the same records. The learner picks the level when creating a lesson and can work at any level at any time. Routines and Stories currently add ordered playback. Linking one passage to multiple lessons and keeping a history of text edits are future work.
+
+A version 1 `.glean` backup is a ZIP archive. `library.json` holds the records and media references. The `media/` directory holds user pictures and audio, with SHA-256 checksums recorded in the manifest. Sample media refer to the bundled files by path. A backup includes personal practice history. It carries no authorization to train a model or publish any material.
+
+## Design for later reuse
 
 Treat a project as a boundary for access and reuse. A language has a stable identity, with optional catalog references, private aliases and a working spelling. UI, study, helper and translation languages are independent choices. No fixed pivot language is required.
 
