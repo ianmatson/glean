@@ -1,0 +1,33 @@
+# Generated artifacts
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+.prerender/
+.wrangler/
+playwright-report/
+test-results/
+.cache/
+*.tsbuildinfo
+*.log
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Secrets and private material
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+recordings/
+exports/
+*.sqlite*
+*.db
+*.glean
