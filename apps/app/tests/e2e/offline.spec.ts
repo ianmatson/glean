@@ -19,6 +19,9 @@ test('one visit is enough to work without a connection', async ({ page, context 
   const credits = context.waitForEvent('page');
   await page.getByRole('link', { name: 'Credits' }).click();
   await expect((await credits).getByText('Lingua Libre')).toBeVisible();
+  const licenses = await context.newPage();
+  await licenses.goto('/licenses.txt');
+  await expect(licenses.getByText('Third-party licenses')).toBeVisible();
   expect(outside).toEqual([]);
 });
 

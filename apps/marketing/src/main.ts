@@ -1,6 +1,4 @@
-import '@fontsource-variable/figtree/wght.css';
-import '@fontsource/andika/400.css';
-import '@fontsource/andika/700.css';
+import '@fontsource-variable/arimo/wght.css';
 import './site.css';
 import { hydrate, mount } from 'svelte';
 import Site from './Site.svelte';

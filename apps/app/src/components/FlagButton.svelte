@@ -11,5 +11,5 @@
   class={['btn plain', { icon: compact }]} aria-pressed={item.flagged} aria-label={compact ? `Difficult: ${item.cue || item.expression || 'untitled'}` : undefined}
   onclick={() => attempt(() => library.updateItem(item.id, (current) => ({ flagged: !current.flagged })))}
 >
-  <Flag size={20} fill={item.flagged ? 'currentColor' : 'none'} />{#if !compact}Difficult{/if}
+  <Flag size={20} fill={item.flagged ? 'var(--ink)' : 'none'} />{#if !compact}<span>Difficult</span>{/if}
 </button>

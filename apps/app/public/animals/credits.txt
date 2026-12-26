@@ -23,6 +23,8 @@ https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-sapi.wav
 bird.wav · burung · Spoken and recorded by Dvnfit
 https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-burung.wav
 
+Waveform data built into Glean was calculated from the corresponding recordings above. Each entry is the absolute peak amplitude in one of 256 equal time windows, normalized per recording. These adaptations use the same CC BY-SA 4.0 license.
+
 Glean · Sample photos
 
 Images from Wikimedia Commons under the Creative Commons CC0 1.0 Universal Public Domain Dedication.

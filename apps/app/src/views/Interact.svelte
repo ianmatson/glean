@@ -31,7 +31,7 @@
   {#if !pictures}
     <div class="wrap">
       <div class="steps" role="group" aria-label="With your helper">
-        {#each steps as [id, name, hint] (id)}<button aria-pressed={step === id} onclick={() => choose(id)}><b>{name}</b><span>{hint}</span></button>{/each}
+        {#each steps as [id, name, hint] (id)}<button class={{ microphone: id === 'record' }} aria-pressed={step === id} onclick={() => choose(id)}><i></i><b>{name}</b><span>{hint}</span></button>{/each}
       </div>
     </div>
   {/if}
@@ -41,10 +41,16 @@
 {/if}
 
 <style>
-  .few { display: grid; gap: 16px; justify-items: start; padding-block: 12vh; }
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--radius); overflow: hidden; background: rgb(255 255 255 / 0.42); }
-  .steps button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 8px; min-height: 50px; padding: 10px; border: 0; background: none; color: var(--leaf); align-content: center; }
-  .steps button[aria-pressed='true'] { background: var(--leaf); color: #fff; }
-  .steps button:focus-visible { outline-offset: -5px; }
-  @media (max-width: 900px) { .steps span { display: none; } }
+  .few { display: grid; gap: 14px; justify-items: start; padding-block: 12vh; }
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--ink); }
+  .steps button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 58px; padding: 6px 0; border: 0; background: none; text-align: left; line-height: 1.25; }
+  .steps i { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--on, var(--ink)); }
+  .steps b { align-self: end; font-weight: 500; }
+  .steps span { align-self: start; font-size: 0.875rem; color: var(--ink-soft); }
+  .steps [aria-pressed='true'] i { background: var(--on, var(--ink)); }
+  .steps [aria-pressed='true'] b { font-weight: 700; }
+  .steps .microphone { --on: var(--record); }
+  .steps button:focus-visible { outline-offset: -3px; }
+  @media (hover: hover) { .steps [aria-pressed='false']:hover i { background: var(--shade); } }
+  @media (max-width: 640px) { .steps button { min-height: 50px; gap: 0 9px; } .steps i { grid-row: 1; width: 22px; height: 22px; } .steps span { display: none; } .steps b { align-self: center; } }
 </style>

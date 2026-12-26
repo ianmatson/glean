@@ -40,17 +40,17 @@
 <dialog bind:this={dialog} onclose={close} aria-label="Edit {item.cue || 'this picture'}">
   <div class="bar">
     <div class="row">
-      <button class="btn plain icon" aria-label="Move earlier" disabled={place <= 0} onclick={() => attempt(() => library.moveItem(item.id, -1))}><ArrowLeft size={21} /></button>
+      <button class="btn icon" aria-label="Move earlier" disabled={place <= 0} onclick={() => attempt(() => library.moveItem(item.id, -1))}><ArrowLeft /></button>
       <span>{place + 1} of {siblings.length}</span>
-      <button class="btn plain icon" aria-label="Move later" disabled={place >= siblings.length - 1} onclick={() => attempt(() => library.moveItem(item.id, 1))}><ArrowRight size={21} /></button>
+      <button class="btn icon" aria-label="Move later" disabled={place >= siblings.length - 1} onclick={() => attempt(() => library.moveItem(item.id, 1))}><ArrowRight /></button>
     </div>
-    <button class="btn plain icon" aria-label="Close" onclick={() => dialog.close()}><X size={24} /></button>
+    <button class="btn icon" aria-label="Close" onclick={() => dialog.close()}><X /></button>
   </div>
   {#key item.id}
     <div class="body">
       <div class="side">
         <div class="photo"><Picture {item} whole /></div>
-        <label class="btn"><ImageUp size={20} />{item.image ? 'Change picture' : 'Add a picture'}<input class="hidden" type="file" accept="image/*" onchange={replace} /></label>
+        <label class="btn"><ImageUp />{item.image ? 'Change picture' : 'Add a picture'}<input class="hidden" type="file" accept="image/*" onchange={replace} /></label>
       </div>
       <div class="fields">
         <label class="field"><span>Your reminder</span><input value={item.cue} maxlength="200" placeholder="What this shows" onchange={save('cue')} /></label>
@@ -67,14 +67,17 @@
 </dialog>
 
 <style>
-  .bar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--paper); border-bottom: 1px solid var(--lilac-line); }
-  .body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; padding: clamp(16px, 3vw, 28px); }
-  .side { display: grid; gap: 12px; align-content: start; }
-  .photo { container-type: inline-size; aspect-ratio: 1; overflow: hidden; border-radius: 4px; background: var(--lilac-pale); }
-  .fields { display: grid; gap: 14px; align-content: start; }
-  .said { font-size: 1.3rem !important; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 10px clamp(16px, 3vw, 28px); background: var(--paper); border-bottom: 1px solid var(--ink); }
+  .bar .row { gap: 12px; font-variant-numeric: tabular-nums; }
+  .body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px clamp(20px, 4vw, 40px); padding: clamp(16px, 3vw, 28px); }
+  .side { display: grid; gap: 14px; align-content: start; }
+  .photo { container-type: inline-size; max-height: 340px; }
+  .photo :global(.whole) { height: auto; max-height: 340px; }
+  .photo :global(.text) { aspect-ratio: 1; }
+  .fields { display: grid; gap: 20px; align-content: start; }
+  .said { font-size: 1.6rem !important; font-weight: 500; letter-spacing: -0.02em !important; }
   section, .end { grid-column: 1 / -1; }
-  section { border-top: 1px solid var(--lilac-line); padding-top: 22px; }
+  section, .end { border-top: 1px solid var(--ink); padding-top: 18px; }
   .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
   @media (max-width: 640px) { .body { grid-template-columns: minmax(0, 1fr); } .side { grid-template-columns: 120px 1fr; align-items: center; } }
 </style>

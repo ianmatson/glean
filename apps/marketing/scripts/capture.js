@@ -9,15 +9,33 @@ const screens = new URL('../public/screens/', import.meta.url).pathname;
 mkdirSync(screens, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 
+/** Speaks the credited sample words into the app's microphone, so the record dial draws a real voice. */
+function speakSamples() {
+  MediaDevices.prototype.getUserMedia = async () => {
+    const context = new AudioContext();
+    const output = context.createMediaStreamDestination();
+    let at = context.currentTime + 0.2;
+    for (const name of ['bird', 'goat', 'cat', 'chicken', 'dog', 'cow', 'bird', 'cat']) {
+      const source = context.createBufferSource();
+      source.buffer = await context.decodeAudioData(await (await fetch(`/animals/${name}.wav`)).arrayBuffer());
+      source.connect(output);
+      source.start(at);
+      at += source.buffer.duration;
+    }
+    return output.stream;
+  };
+}
+
 async function capture(size, viewport, deviceScaleFactor) {
   const context = await browser.newContext({ viewport, deviceScaleFactor, reducedMotion: 'reduce', serviceWorkers: 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  await page.addInitScript(speakSamples);
   const shoot = async (name) => {
     await page.mouse.move(0, 0);
     await page.waitForFunction(() => [...document.images].every((image) => image.complete));
     await page.waitForTimeout(250);
-    await page.screenshot({ path: `${screens}${name}-${size}.jpg`, type: 'jpeg', quality: 80 });
+    await page.screenshot({ path: `${screens}${name}-${size}.jpg`, type: 'jpeg', quality: 84 });
   };
   await page.goto(`${app}/#/lesson/sample-animals/prepare`);
   await page.getByRole('button', { name: 'Edit Cat' }).waitFor();
@@ -26,6 +44,15 @@ async function capture(size, viewport, deviceScaleFactor) {
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: /Add the next one/ }).click();
   await page.locator('.print').nth(size === 'phone' ? 0 : 1).click();
   await shoot('interact');
+  await page.getByRole('group', { name: 'With your helper' }).getByRole('button', { name: /Record/ }).click();
+  await page.locator('.record').click();
+  await page.getByRole('timer').filter({ hasText: '0:07' }).waitFor({ timeout: 12_000 });
+  await shoot('record');
+  await page.getByRole('button', { name: 'Stop and keep' }).click();
+  await page.getByText('1 of 6 recorded.').waitFor();
+  // Its own recording goes again, so Review shows the bundled ones.
+  await page.getByRole('button', { name: 'Delete recording' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.goto(`${app}/#/lesson/sample-animals/review`);
   const next = page.getByRole('button', { name: 'Next' });
   // The choices are shuffled, so start again until the first tap is right.
@@ -38,15 +65,5 @@ async function capture(size, viewport, deviceScaleFactor) {
   await context.close();
 }
 
-async function share() {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce' });
-  await page.goto(`${app}/#/lesson/sample-animals/interact`);
-  await page.getByRole('button', { name: /Add the next one/ }).click();
-  await page.getByRole('button', { name: 'Only pictures' }).click();
-  await page.addStyleTag({ content: '.exit{display:none!important}.pictures{padding-top:0!important}' });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: new URL('../public/share.jpg', import.meta.url).pathname, type: 'jpeg', quality: 82 });
-}
-
-await Promise.all([capture('tablet', { width: 1024, height: 768 }, 1.5), capture('phone', { width: 390, height: 780 }, 2), share()]);
+await Promise.all([capture('tablet', { width: 1024, height: 768 }, 1.5), capture('phone', { width: 390, height: 780 }, 2)]);
 await browser.close();

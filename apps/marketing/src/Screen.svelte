@@ -9,7 +9,7 @@
 </picture>
 
 <style>
-  img { width: 100%; border-radius: 14px; box-shadow: 0 0 0 8px var(--frame, var(--ink)), 0 26px 50px -18px rgb(10 44 34 / 0.55); }
-  picture { display: block; padding: 8px; }
-  @media (max-width: 600px) { picture { max-width: 300px; margin-inline: auto; } img { border-radius: 24px; } }
+  picture { display: block; padding: 10px; border: 1.5px solid var(--ink); border-radius: 22px; }
+  img { width: 100%; border-radius: 12px; }
+  @media (max-width: 600px) { picture { max-width: 310px; border-radius: 34px; } img { border-radius: 24px; } }
 </style>

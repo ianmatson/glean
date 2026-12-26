@@ -25,6 +25,6 @@
 
 <style>
   img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; user-select: none; -webkit-touch-callout: none; }
-  .whole { object-fit: contain; object-position: center; }
-  .text { display: grid; place-content: center; width: 100%; height: 100%; padding: 8%; font-size: clamp(1rem, 12cqi, 2.4rem); line-height: 1.3; text-align: center; background: var(--lilac-pale); color: var(--leaf); overflow: hidden; }
+  .whole { object-fit: contain; object-position: 0 0; }
+  .text { display: grid; place-content: center; width: 100%; height: 100%; padding: 8%; font-size: clamp(1rem, 12cqi, 2.4rem); line-height: 1.3; text-align: center; font-weight: 500; letter-spacing: -0.02em; background: var(--shade); color: var(--ink); overflow: hidden; }
 </style>

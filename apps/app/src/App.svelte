@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { X } from '@lucide/svelte';
+  import { RotateCw, X } from '@lucide/svelte';
   import { tick, untrack } from 'svelte';
   import { library } from './lib/library.svelte';
   import { notice } from './lib/notice.svelte';
@@ -38,7 +38,7 @@
 <svelte:document onvisibilitychange={() => document.hidden && void recorder.stop()} onpointerdown={() => player.unlock()} />
 
 {#if broken}
-  <main class="wrap problem"><h1>Glean can’t open its library</h1><p>This browser is blocking storage on this device. Private windows often do. Open Glean in a normal window, then reload.</p><button class="btn main" onclick={() => location.reload()}>Reload</button></main>
+  <main class="wrap problem"><h1>Glean can’t open its library</h1><p>This browser is blocking storage on this device. Private windows often do. Open Glean in a normal window, then reload.</p><button class="btn main" onclick={() => location.reload()}><RotateCw />Reload</button></main>
 {:else if library.ready}
   {#if lesson && route.name === 'lesson'}
     {#key lesson.id}<Lesson {lesson} stage={route.stage} />{/key}
@@ -48,15 +48,17 @@
 {/if}
 
 <div class="messages" aria-live="polite">
-  {#if notice.message}<div class="message"><span>{notice.message}</span><button class="btn plain icon" aria-label="Dismiss" onclick={() => notice.clear()}><X size={20} /></button></div>{/if}
+  {#if notice.message}<div class="message"><span>{notice.message}</span><button class="btn plain icon" aria-label="Dismiss" onclick={() => notice.clear()}><X /></button></div>{/if}
   {#if player.error}<div class="message"><span>{player.error}</span></div>{/if}
-  {#if offline.updateWaiting && recorder.phase === 'idle'}<div class="message"><span>A new version of Glean is ready.</span><button class="btn" onclick={() => offline.update()}>Reload</button></div>{/if}
+  {#if offline.updateWaiting && recorder.phase === 'idle'}<div class="message"><span>A new version of Glean is ready.</span><button class="btn text" onclick={() => offline.update()}>Reload</button></div>{/if}
 </div>
 
 <style>
-  .problem { display: grid; gap: 16px; justify-items: start; padding-block: 15vh; max-width: 640px; }
+  .problem { display: grid; gap: 18px; justify-items: start; padding-block: 15vh; max-width: 640px; }
   .messages { position: fixed; z-index: 20; inset: auto 16px calc(16px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 8px; pointer-events: none; }
-  .message { display: flex; align-items: center; gap: 12px; max-width: 560px; padding: 10px 10px 10px 18px; min-height: 60px; border-radius: 14px; background: var(--leaf-deep); color: #fff; box-shadow: 0 10px 30px rgb(10 44 34 / 0.4); pointer-events: auto; }
-  .message .btn { color: #fff; border-color: #fff; }
-  .message .plain { border-color: transparent; }
+  .message { display: flex; align-items: center; gap: 12px; max-width: 560px; padding: 8px 12px 8px 24px; min-height: 60px; border-radius: 30px; background: var(--ink); color: var(--paper); pointer-events: auto; }
+  .message .btn { color: inherit; }
+  .message .text { box-shadow: inset 0 0 0 1.5px var(--paper); }
+  .message .text:hover { background: var(--ink-lift) !important; }
+  .message :focus-visible { outline-color: var(--paper); }
 </style>

@@ -33,9 +33,10 @@
     <ol>
       {#each items as item, index (item.id)}
         <li>
+          <b class="number" aria-hidden="true">{index + 1}</b>
           <button class="photo" onclick={() => (editing = item.id)} aria-label="Edit {item.cue || `item ${index + 1}`}">
             <Picture {item} />
-            <span class="edit"><Pencil size={18} /></span>
+            <span class="edit"><Pencil size={17} /></span>
             <span class="signs">
               {#if library.mainClip(item)}<span><Volume2 size={17} /><span class="hidden">Has sound</span></span>{/if}
               {#if item.flagged}<span><Flag size={17} fill="currentColor" /><span class="hidden">Difficult</span></span>{/if}
@@ -54,7 +55,7 @@
   {/if}
 
   {#if items.length >= 2}
-    <div class="next"><p>Ready when you are. Begin with two and add the rest as you go.</p><a class="btn main" href={lessonPath(lesson.id, 'interact')}>Sit down together<ArrowRight size={20} /></a></div>
+    <div class="next"><p>Ready when you are. Begin with two and add the rest as you go.</p><a class="btn main" href={lessonPath(lesson.id, 'interact')}><ArrowRight />Sit down together</a></div>
   {/if}
 
   <details>
@@ -69,22 +70,25 @@
 {#if edited}<ItemEditor item={edited} onclose={() => (editing = null)} />{/if}
 
 <style>
-  main { display: grid; gap: 28px; padding-block: clamp(20px, 3.5vw, 40px) 48px; }
-  .intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 18px 32px; }
-  .intro p { max-width: 56ch; margin-top: 4px; }
-  h2 { font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem); }
-  ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 44%), 1fr)); gap: 26px 20px; }
-  li { display: grid; gap: 8px; align-content: start; }
-  .photo { container-type: inline-size; position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--lilac-pale); }
-  .photo:focus-visible { outline-color: var(--leaf); }
-  .edit, .signs span:not(.hidden) { display: grid; place-content: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; color: var(--leaf); }
-  .edit { position: absolute; right: 8px; top: 8px; }
-  .signs { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; }
-  li p { padding-inline: 4px; font-size: 1.125rem; }
+  main { display: grid; gap: 32px; padding-block: clamp(18px, 3.5vw, 36px) 56px; }
+  .intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px 32px; }
+  .intro p { max-width: 50ch; margin-top: 8px; }
+  ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 44%), 1fr)); gap: 28px clamp(12px, 2vw, 24px); }
+  @media (min-width: 1160px) { ol { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); } }
+  li { display: grid; align-content: start; border-top: 1px solid var(--ink); }
+  .number { padding-block: 6px; font-size: 0.9375rem; line-height: 1.3; }
+  .photo { container-type: inline-size; position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; overflow: hidden; background: var(--shade); }
+  .edit, .signs span:not(.hidden) { display: grid; place-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--paper); color: var(--ink); }
+  .edit { position: absolute; right: 10px; top: 10px; }
+  .signs { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; }
+  .signs span:not(.hidden) { background: var(--ink); color: var(--paper); }
+  li input { border-bottom: 0 !important; font-size: 1.0625rem !important; text-overflow: ellipsis; }
+  li input:focus-visible { box-shadow: inset 0 -2px 0 var(--ink); }
+  li p { margin-top: -6px; font-size: 1.375rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
   .blank { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 20px; }
-  .blank span { aspect-ratio: 1; border: 2px dashed #a893d1; border-radius: 4px; background: var(--lilac-pale); }
-  .next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 20px clamp(18px, 3vw, 28px); border-radius: 16px; background: var(--lilac); font-size: 1.125rem; }
-  summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 650; text-decoration: underline; text-underline-offset: 0.2em; }
+  .blank span { aspect-ratio: 1; border: 1px solid var(--ink); }
+  .next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding-block: 18px; border-block: 1.5px solid var(--ink); font-size: 1.1875rem; }
+  summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 500; text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; }
   .settings { display: grid; gap: 18px; justify-items: start; max-width: 520px; padding-top: 8px; }
   .settings .field { width: 100%; }
 </style>

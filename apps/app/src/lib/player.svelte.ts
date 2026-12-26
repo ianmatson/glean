@@ -8,6 +8,8 @@ const SILENCE = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 class Player {
   /** Id of the clip being played. */
   current = $state<string | null>(null);
+  /** How far through it is, 0 to 1. */
+  progress = $state(0);
   error = $state('');
   #element: HTMLAudioElement | null = null;
   #turn = 0;
@@ -26,6 +28,7 @@ class Player {
     const turn = ++this.#turn;
     this.error = '';
     this.current = clip.id;
+    this.progress = 0;
     try {
       const url = await mediaUrl(clip.media);
       if (turn !== this.#turn) return false;
@@ -37,6 +40,7 @@ class Player {
       });
       ended.catch(() => {});
       await element.play();
+      this.#follow(element, clip, turn);
       return await ended;
     } catch (error) {
       if (turn !== this.#turn) return false;
@@ -46,6 +50,14 @@ class Player {
     } finally {
       if (turn === this.#turn) this.current = null;
     }
+  }
+
+  #follow(element: HTMLAudioElement, clip: Clip, turn: number) {
+    if (turn !== this.#turn || this.current !== clip.id) return;
+    // Browser recordings often don't know their own length.
+    const length = Number.isFinite(element.duration) ? element.duration : clip.seconds;
+    if (length) this.progress = Math.min(1, element.currentTime / length);
+    requestAnimationFrame(() => this.#follow(element, clip, turn));
   }
 
   async playAll(clips: Clip[]) {

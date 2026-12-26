@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronLeft } from '@lucide/svelte';
+  import { ArrowLeft } from '@lucide/svelte';
   import { library } from '../lib/library.svelte';
   import { lessonPath, type Stage } from '../lib/route.svelte';
   import type { Lesson } from '../lib/types';
@@ -16,7 +16,7 @@
   {#if !(pictures && stage === 'interact')}
     <header>
       <div class="wrap bar">
-        <a class="btn plain back" href="#/" aria-label="All lessons"><ChevronLeft size={24} /></a>
+        <a class="btn icon" href="#/" aria-label="All lessons"><ArrowLeft /></a>
         <div class="name"><h1 class="words" tabindex="-1">{lesson.title}</h1><p>{library.language(lesson.languageId)?.name}</p></div>
         <nav aria-label="Lesson">
           {#each stages as [id, name] (id)}<a href={lessonPath(lesson.id, id)} aria-current={stage === id ? 'page' : undefined}>{name}</a>{/each}
@@ -28,18 +28,18 @@
 </div>
 
 <style>
-  .lesson { flex: 1; display: flex; flex-direction: column; min-height: 100dvh; --edge: var(--leaf); }
-  .interact { background: var(--lilac); }
-  .review { background: var(--leaf); color: #fff; --edge: #fff; --focus: var(--sprout); }
+  .lesson { flex: 1; display: flex; flex-direction: column; min-height: 100dvh; }
   header { padding-top: env(safe-area-inset-top); }
-  .prepare header { border-bottom: 1px solid var(--lilac-line); }
-  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding-block: 10px; }
-  .back { width: 48px; padding: 0; margin-left: -12px; color: inherit; }
-  h1 { font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .name p { font-size: 0.9375rem; line-height: 1.3; opacity: 0.85; }
-  nav { display: flex; }
-  nav a { display: grid; place-content: center; min-height: 48px; padding: 0 clamp(14px, 2vw, 24px); font-weight: 650; text-decoration: none; border-bottom: 4px solid transparent; }
-  nav a[aria-current] { border-color: var(--edge); }
-  @media (hover: hover) { nav a:hover { border-color: color-mix(in srgb, var(--edge) 40%, transparent); } nav a[aria-current]:hover { border-color: var(--edge); } }
-  @media (max-width: 640px) { .bar { grid-template-columns: auto minmax(0, 1fr); padding-block: 6px 0; } nav { grid-column: 1 / -1; } nav a { flex: 1; } }
+  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) min(47%, 440px); align-items: center; gap: 4px 14px; padding-block: 12px 10px; }
+  h1 { font-size: 1.375rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name p { font-size: 0.9375rem; line-height: 1.3; color: var(--ink-soft); }
+  /* Three stations on one tuning scale. */
+  nav { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: 6px; }
+  nav::after { content: ''; position: absolute; inset: auto 0 2px; height: 11px; background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 8px); pointer-events: none; }
+  nav a { position: relative; display: grid; justify-items: center; align-content: start; min-height: 48px; padding-top: 6px; text-decoration: none; font-weight: 500; }
+  nav a[aria-current] { font-weight: 700; }
+  nav a::after { content: ''; position: absolute; z-index: 1; bottom: -6px; width: 10px; height: 21px; background: var(--ink); box-shadow: 0 0 0 5px var(--paper); opacity: 0; }
+  nav a[aria-current]::after { opacity: 1; }
+  @media (hover: hover) { nav a:hover { text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; } nav a[aria-current]:hover { text-decoration: none; } }
+  @media (max-width: 640px) { .bar { grid-template-columns: auto minmax(0, 1fr); padding-block: 8px 6px; } nav { grid-column: 1 / -1; margin-top: 2px; } }
 </style>

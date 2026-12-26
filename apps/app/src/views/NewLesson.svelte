@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ArrowRight, X } from '@lucide/svelte';
+  import LevelGlyph from '../components/LevelGlyph.svelte';
   import Wordmark from '../components/Wordmark.svelte';
   import { library } from '../lib/library.svelte';
   import { attempt } from '../lib/notice.svelte';
@@ -20,7 +22,7 @@
   }
 </script>
 
-<header><div class="wrap"><Wordmark /></div></header>
+<header class="wrap"><Wordmark /></header>
 <main class="wrap">
   <form onsubmit={create}>
     <h1 tabindex="-1">New lesson</h1>
@@ -34,26 +36,26 @@
     <fieldset>
       <legend>What’s in it?</legend>
       {#each LEVELS as option (option.id)}
-        <label class="level"><input type="radio" name="level" value={option.id} bind:group={level} /><span><b class="words">{option.name}</b><span>{option.blurb}</span></span></label>
+        <label class="level"><input type="radio" name="level" value={option.id} bind:group={level} /><span><b>{option.name}</b><span>{option.blurb}</span></span><LevelGlyph level={option.id} /></label>
       {/each}
     </fieldset>
     <p class="soft">This stays in this browser, on this device.</p>
-    <div class="row"><button class="btn main" disabled={saving}>Start preparing</button><a class="btn plain" href="#/">Cancel</a></div>
+    <div class="row"><button class="btn main" disabled={saving}><ArrowRight />Start preparing</button><a class="btn" href="#/"><X />Cancel</a></div>
   </form>
 </main>
 
 <style>
-  header { background: var(--lilac); padding: calc(12px + env(safe-area-inset-top)) 0 12px; }
-  form { display: grid; gap: 24px; max-width: 600px; padding-block: clamp(28px, 6vw, 64px); }
-  legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
-  .level { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 12px 16px; border: 2px solid var(--lilac-line); cursor: pointer; }
-  .level + .level { margin-top: -2px; }
-  .level:first-of-type { border-radius: var(--radius) var(--radius) 0 0; }
-  .level:last-of-type { border-radius: 0 0 var(--radius) var(--radius); }
-  .level:has(:checked) { background: var(--lilac); border-color: var(--leaf); position: relative; }
-  .level:has(:focus-visible) { outline: 3px solid var(--leaf); outline-offset: 2px; position: relative; }
-  .level input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--leaf); }
-  .level input:focus-visible { outline: none; }
-  .level > span { display: grid; }
-  .level b { font-size: 1.15rem; }
+  header { padding-top: calc(14px + env(safe-area-inset-top)); }
+  form { display: grid; gap: 32px; max-width: 660px; padding-block: clamp(20px, 5vh, 56px); }
+  h1 { margin-bottom: 4px; }
+  legend { padding: 0; margin-bottom: 10px; font-weight: 700; font-size: 0.9375rem; }
+  .level { display: flex; align-items: center; gap: 18px; min-height: 80px; padding: 10px 0; border-top: 1px solid var(--ink); cursor: pointer; }
+  .level:last-of-type { border-bottom: 1px solid var(--ink); }
+  .level input { appearance: none; flex: none; width: 30px; height: 30px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink); cursor: pointer; }
+  .level input:checked { background: var(--ink); }
+  .level > span { flex: 1; display: grid; gap: 1px; color: var(--ink-soft); font-size: 0.9375rem; }
+  .level b { color: var(--ink); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.02em; }
+  .level :global(svg) { flex: none; color: var(--hair); }
+  .level:has(:checked) :global(svg) { color: var(--ink); }
+  @media (max-width: 420px) { .level { gap: 14px; } .level :global(svg) { width: 46px; } }
 </style>

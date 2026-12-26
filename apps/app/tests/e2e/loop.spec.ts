@@ -22,6 +22,42 @@ test('the sample starts with two pictures and grows, and the table is remembered
   await expect(table(page)).toHaveCount(2);
 });
 
+test('the front page plays a word from the last lesson, one after another', async ({ page }) => {
+  await page.goto('/');
+  const quick = page.getByRole('region', { name: 'Quick listen' });
+  await expect(quick.getByRole('img', { name: 'Cat' })).toBeVisible();
+  await quick.getByRole('button', { name: 'Play the first one' }).click();
+  await expect(quick.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await quick.getByRole('button', { name: 'Play the next one' }).click();
+  await expect(quick.getByRole('img', { name: 'Dog' })).toBeVisible();
+  await expect(quick.getByText('2 of 6 in Six animals')).toBeVisible();
+  await fitsWidth(page);
+});
+
+test('the hand follows the voice round the dial, and stays away for reduced motion', async ({ page }) => {
+  // Every position the hand takes, however short the word is.
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { hand: number[] }).hand = []) as number[];
+    new MutationObserver(() => {
+      const turned = document.querySelector('.hand')?.getAttribute('transform')?.match(/rotate\(([\d.]+)/)?.[1];
+      if (turned) seen.push(Number(turned));
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['transform'] });
+  });
+  await page.goto('/#/lesson/sample-animals/review');
+  await page.getByRole('button', { name: 'Play Goat' }).click();
+  await expect(page.locator('.hand')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play Goat' })).toBeVisible();
+  const angles = await page.evaluate(() => (window as unknown as { hand: number[] }).hand);
+  expect(Math.max(...angles)).toBeGreaterThan(180);
+  expect(angles).toEqual(angles.toSorted((a, b) => a - b));
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Play Goat' }).click();
+  await expect(page.getByRole('button', { name: 'Stop Goat' })).toBeVisible();
+  await expect(page.locator('.hand')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Play Goat' })).toBeVisible();
+});
+
 test('checking with a helper needs no recording and counts a miss against the right item', async ({ page }) => {
   await page.goto('/#/lesson/sample-animals/interact');
   await step(page, 1).click();
@@ -76,7 +112,10 @@ test('an own lesson keeps pictures, recordings and imports, and moves to another
   await step(page, 2).click();
   await page.getByRole('button', { name: 'Record', exact: true }).and(page.locator('.record')).click();
   await expect(page.getByRole('timer')).toBeVisible();
+  const before = await page.locator('.record .marks').getAttribute('d');
   await page.waitForTimeout(900);
+  // The dial draws what the microphone hears.
+  expect(await page.locator('.record .marks').getAttribute('d')).not.toBe(before);
   await page.getByRole('button', { name: 'Stop and keep' }).click();
   await expect(page.getByText('1 of 3 recorded.')).toBeVisible();
   await page.getByRole('button', { name: 'Next' }).click();
@@ -98,6 +137,8 @@ test('an own lesson keeps pictures, recordings and imports, and moves to another
   await expect(page.getByText('Has sound')).toHaveCount(3);
   await expect(page.getByRole('img', { name: 'Red cup' })).toBeVisible();
   await page.getByRole('link', { name: 'Review' }).click();
+  // Its ring is measured from the recording itself, on this device.
+  await expect.poll(() => page.getByRole('button', { name: 'Play Red cup' }).locator('.marks').evaluate((marks: SVGPathElement) => marks.getBBox().width)).toBeGreaterThan(80);
   await page.getByRole('button', { name: 'Play Red cup' }).click();
   await expect(page.getByRole('button', { name: 'Stop Red cup' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play Red cup' })).toBeVisible();

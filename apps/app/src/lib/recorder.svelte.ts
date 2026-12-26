@@ -4,6 +4,9 @@ import { player } from './player.svelte';
 // AAC first: every current browser can play it back after a restore.
 const FORMATS = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'];
 
+/** Once round the record dial, about ten seconds. */
+export const LEVELS = 120;
+
 function explain(error: unknown): string {
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'NotAllowedError') return 'The microphone is turned off for Glean. Allow it in your browser settings, or import a sound file.';
@@ -16,8 +19,10 @@ class Recorder {
   phase = $state<'idle' | 'asking' | 'recording' | 'saving'>('idle');
   itemId = $state<string | null>(null);
   seconds = $state(0);
-  /** Input loudness, 0 to 1. */
-  loudness = $state(0);
+  /** Input loudness every 80 ms, 0 to 1, written round and round like a dial. */
+  levels = $state.raw<number[]>([]);
+  /** Where on the dial the next one goes. */
+  at = $state(0);
   error = $state('');
 
   #recorder: MediaRecorder | null = null;
@@ -55,7 +60,7 @@ class Recorder {
     recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data);
 
     const context = new AudioContext();
-    void context.resume().catch(() => {}); // only drives the level ring
+    void context.resume().catch(() => {}); // only draws the ring
     const analyser = context.createAnalyser();
     analyser.fftSize = 512;
     context.createMediaStreamSource(stream).connect(analyser);
@@ -64,7 +69,10 @@ class Recorder {
     const ticker = setInterval(() => {
       analyser.getByteTimeDomainData(samples);
       const peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample - 128)), 0) / 128;
-      this.loudness = Math.max(peak, this.loudness * 0.7);
+      const levels = [...this.levels];
+      levels[this.at] = peak;
+      this.levels = levels;
+      this.at = (this.at + 1) % LEVELS;
       this.seconds = (performance.now() - startedAt) / 1000;
     }, 80);
 
@@ -84,7 +92,6 @@ class Recorder {
         }
         this.#recorder = null;
         this.phase = 'idle';
-        this.loudness = 0;
         resolve();
       };
     });
@@ -93,6 +100,8 @@ class Recorder {
     recorder.start(1000);
     this.#recorder = recorder;
     this.seconds = 0;
+    this.levels = [];
+    this.at = 0;
     this.phase = 'recording';
   }
 

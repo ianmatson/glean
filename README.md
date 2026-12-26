@@ -25,6 +25,12 @@ Open [the learning app](http://localhost:5173) or [the marketing site](http://lo
 
 The two frontends build independently. The application Worker also handles the read-only `GET /api/health` endpoint.
 
+## Listen to a sample
+
+Choose an animal on the [public demo](https://glean.ianm.app/) and press the dial. Each mark represents the peak amplitude over part of the recording. The yellow hand shows playback progress. In the app, the red dial shows live microphone levels.
+
+Glean computes the shape of a learner’s clip on the device. To limit memory use, clips over two minutes and untimed files over 1 MiB use a plain ring. Playback still works.
+
 ## Try an offline lesson
 
 Use the production build to test the offline cache. Run the following from the root.
@@ -66,5 +72,11 @@ npm run test:e2e
 ```
 
 The microphone tests use a generated tone. Verify physical microphone input, audio interruptions and offline relaunch on the intended device before relying on it in the field.
+
+## Refresh the public images
+
+With Chrome installed, run `npm run offline` in one terminal and `node apps/marketing/scripts/capture.js` in another to retake the lesson screenshots. This uses the credited samples as microphone input.
+
+To regenerate the icons and share card, run `npm run build:marketing && npm run preview -w @glean/marketing` and then `node apps/marketing/scripts/brand.js` in a second terminal. Stop the previews before running browser tests.
 
 See [architecture and scope](docs/architecture.md) for the learning stages, data boundaries and future work. Only sample material belongs in this repository. The [sample credits](apps/app/public/animals/credits.txt) include source links for the CC0 photographs and the unmodified Lingua Libre pronunciations under CC BY-SA 4.0.

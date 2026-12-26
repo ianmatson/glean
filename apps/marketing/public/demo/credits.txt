@@ -1,0 +1,26 @@
+Glean · Sample media credits
+
+Indonesian audio pronunciations from Lingua Libre via Wikimedia Commons.
+Each original WAV is unchanged apart from its filename.
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+cat.wav · kucing · Spoken and recorded by Dvnfit
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-kucing.wav
+
+dog.wav · anjing · Spoken and recorded by Xbypass
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Xbypass-anjing.wav
+
+chicken.wav · ayam · Spoken and recorded by Xbypass
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Xbypass-ayam.wav
+
+goat.wav · kambing · Spoken and recorded by Dvnfit
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-kambing.wav
+
+cow.wav · sapi · Spoken and recorded by Dvnfit
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-sapi.wav
+
+bird.wav · burung · Spoken and recorded by Dvnfit
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-burung.wav
+
+Waveform data in waveforms.json was calculated from the corresponding recordings above. Each entry is the absolute peak amplitude in one of 256 equal time windows, normalized per recording. These adaptations use the same CC BY-SA 4.0 license.

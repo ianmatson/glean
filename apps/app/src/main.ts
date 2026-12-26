@@ -1,4 +1,4 @@
-import '@fontsource-variable/figtree/wght.css';
+import '@fontsource-variable/arimo/wght.css';
 import '@fontsource/andika/400.css';
 import '@fontsource/andika/700.css';
 import './app.css';

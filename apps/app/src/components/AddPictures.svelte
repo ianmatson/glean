@@ -22,8 +22,6 @@
 </script>
 
 <label class={['btn', { main }]} aria-busy={working}>
-  <ImagePlus size={21} />{working ? 'Adding…' : label}
+  <ImagePlus />{working ? 'Adding…' : label}
   <input class="hidden" type="file" accept="image/*" multiple={many} disabled={working} onchange={add} />
 </label>
-
-<style>label { position: relative; }</style>

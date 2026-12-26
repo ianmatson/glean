@@ -44,3 +44,4 @@ exports/
 *.webm
 *.mov
 !apps/app/public/animals/*.wav
+!apps/marketing/public/demo/*.wav
