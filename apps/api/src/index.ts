@@ -1,17 +1,21 @@
 import { Hono } from 'hono'
+import { auth, type Env } from './auth.ts'
 
-// The app works entirely on device. Keep this boundary read-only until
-// project access, permission checks and conflict handling ship together.
-const api = new Hono()
+const api = new Hono<Env>()
 
 api.use('*', async (c, next) => {
-  await next()
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
+  c.header('Cross-Origin-Resource-Policy', 'same-origin')
+  c.header('Referrer-Policy', 'no-referrer')
+  await next()
 })
 
 api.get('/api/health', (c) => c.json({ service: 'glean', status: 'ok' }))
+api.route('/api/auth', auth)
 
+// Binding errors can include addresses. Keep them out of responses and logs.
+api.onError((_error, c) => c.json({ error: 'unavailable' }, 503))
 api.notFound((c) => c.json({ error: 'not_found' }, 404))
 
 export default api

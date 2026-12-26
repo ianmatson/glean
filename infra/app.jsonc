@@ -2,6 +2,14 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "glean-app",
   "compatibility_date": "2026-12-01",
+  "d1_databases": [{
+    "binding": "ACCOUNTS",
+    "database_name": "glean-accounts",
+    "database_id": "1cbbacbe-461c-4e13-8734-14dbbcbd2950",
+    "migrations_dir": "../apps/api/migrations"
+  }],
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["signin@glean.ianm.app"] }],
+  "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "8431297", "simple": { "limit": 15, "period": 60 } }],
   "main": "../apps/api/dist/index.js",
   "no_bundle": true,
   "workers_dev": false,
