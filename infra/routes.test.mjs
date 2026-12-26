@@ -36,7 +36,7 @@ async function localWorker(t, workspace) {
   return get
 }
 
-test('the marketing site does not serve the app, API or recordings', async (t) => {
+test('the marketing site keeps app-only endpoints and media paths separate', async (t) => {
   const get = await localWorker(t, 'marketing')
   const home = await (await get('/')).text()
   assert.match(home, /href="https:\/\/app\.glean\.ianm\.app[/?#"]/, 'the published site must link to the app')
@@ -44,6 +44,26 @@ test('the marketing site does not serve the app, API or recordings', async (t) =
     const response = await get(path)
     assert.equal(response.status, 404, path)
     await response.body?.cancel()
+  }
+})
+
+test('published audio matches the credited public examples and neither build contains backups', async () => {
+  const samples = 'apps/app/public/animals'
+  const credits = await readFile(samples + '/credits.txt', 'utf8')
+  for (const site of ['app', 'marketing']) {
+    const dist = 'apps/' + site + '/dist'
+    for (const entry of await readdir(dist, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const file = join(entry.parentPath, entry.name)
+      const path = relative(dist, file).split(sep).join('/')
+      // Do not include a potentially private filename or media bytes in CI logs.
+      assert.ok(!/\.(?:glean|zip|sqlite\d*|db)$/i.test(path), site + ' contains a backup or database')
+      if (!/\.(?:wav|m4a|mp3|aac|flac|oga|ogg|opus|mp4|webm|mov)$/i.test(path)) continue
+      const directory = site === 'app' ? 'animals/' : 'demo/'
+      assert.ok(path === directory + entry.name && credits.includes(entry.name + ' ·'), site + ' contains uncredited media')
+      const sample = await readFile(join(samples, entry.name))
+      assert.ok((await readFile(file)).equals(sample), site + ' audio differs from the public sample')
+    }
   }
 })
 

@@ -6,8 +6,8 @@ The [Glean workflow](../.github/workflows/glean.yml) runs on pull requests to `m
 
 ## What happens on a push
 
-1. A clean Ubuntu runner installs locked dependencies, runs `npm run verify` and exercises the production builds in Chrome and WebKit. The suite uses a generated test tone and the bundled examples. Failed browser traces are kept for three days. Use only public or synthetic examples in these tests.
-2. A successful main build packages the two sites and compiled API as one artifact. A separate job downloads that artifact, checks its digest and runs the local Worker tests on the restored files. The release job never rebuilds the sites.
+1. A clean Ubuntu runner installs locked dependencies, runs `npm run verify` and exercises the production builds in Chrome. It packages the two sites and compiled API as one artifact. A macOS runner tests the same app build with WebKit, including the recording APIs. The suite uses a generated test tone and the bundled examples. Failed browser traces are kept for three days. Use only public or synthetic examples in these tests.
+2. Once both jobs pass on main, a separate job downloads that artifact, checks its digest and runs the local Worker tests on the restored files. The release job never rebuilds the sites.
 3. The [release script](../infra/release.mjs) stages both new versions before changing traffic. It expects a single live version of each Worker. It publishes the app first, checks the public HTTPS responses, then publishes and checks the marketing site. The run summary records the previous and staged version IDs.
 4. The [live checks](../infra/smoke.mjs) compare deployed files with the tested bytes and check API routing. Temporary propagation delays are retried. On failure the script attempts to restore the previous versions in reverse order, skipping any Worker another deployment has already changed.
 
