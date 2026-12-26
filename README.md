@@ -2,6 +2,8 @@
 
 Glean helps a learner practice a language with a speaker, even when the language has no online dictionary or established spelling. Prepare a lesson, listen together, record or import examples and return to the speaker’s voice during review.
 
+[Open Glean](https://app.glean.ianm.app/) · [Visit the site](https://glean.ianm.app/) · [Check builds and releases](https://github.com/ianmatson/glean/actions/workflows/glean.yml)
+
 ## Run locally
 
 Use Node.js 24 or newer and npm. From the repository root, run
@@ -15,7 +17,7 @@ Open [the learning app](http://localhost:5173) or [the marketing site](http://lo
 
 ![The Six animals lesson with four pictures on the table and a dog selected for playback](apps/marketing/public/screens/interact-tablet.jpg)
 
-| Workspace | Local command | Intended production hostname |
+| Workspace | Local command | Production hostname |
 | --- | --- | --- |
 | [Learning app](apps/app) | `npm run dev:app` | `app.glean.ianm.app` |
 | [Marketing](apps/marketing) | `npm run dev:marketing` | `glean.ianm.app` |
@@ -53,6 +55,8 @@ npm run verify
 ```
 
 This runs type checks, unit tests, builds, Wrangler dry runs and local routing tests. It never publishes either hostname. The [app](infra/app.jsonc) and [marketing](infra/marketing.jsonc) Workers have separate configurations. Deployment is a separate operation that makes the selected hostname public.
+
+GitHub Actions checks pull requests and deploys verified builds on pushes to `main`, including merges. See [production releases](docs/releases.md) for diagnostics, recovery and credential rotation.
 
 The browser tests use an existing Google Chrome installation and Playwright’s WebKit. Close any previews on ports 4173 and 4174 before running the suite.
 

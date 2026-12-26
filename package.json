@@ -24,7 +24,8 @@
     "build:marketing": "npm run build -w @glean/marketing",
     "check:workers": "wrangler deploy --dry-run -c infra/marketing.jsonc && wrangler deploy --dry-run -c infra/app.jsonc",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
-    "test:workers": "node --test infra/routes.test.mjs"
+    "test:workers": "node --test infra/*.test.mjs",
+    "smoke": "node infra/smoke.mjs"
   },
   "description": "An offline workspace for language lessons, recordings and listening practice.",
   "devDependencies": {

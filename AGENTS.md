@@ -6,3 +6,4 @@
 - Preserve the three flexible learning stages and a shared, project-scoped library. A spelling correction or a practice attempt must preserve the original example. Keep learner answers distinct from checked language evidence.
 - Test offline behavior and recovery whenever storage changes. Recording or review must work without an account, network connection or running model.
 - Run `npm run verify` before handoff. The two Cloudflare builds are independent. Verification uses dry runs and must leave live DNS and deployments alone.
+- Every push to `main` triggers a production release. Check the [workflow](.github/workflows/glean.yml) and [release guide](docs/releases.md) before changing deployment behavior. Let CI deploy the tested artifact and keep Cloudflare credentials out of build and test steps.
