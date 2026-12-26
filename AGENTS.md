@@ -1,6 +1,6 @@
 # Working on Glean
 
-- Delegate frontend work, including user-facing design, client code and browser interactions, to Claude Opus 5.6. Prefer Opus over Sonnet for every Claude delegation. If Opus is unavailable, flag the blocker and continue independent work.
+- Delegate frontend work, including user-facing design, client code and browser interactions, to Claude Opus. Prefer Opus 5.6 when available. Always choose Opus over Sonnet for Claude work. If Opus is unavailable, flag the blocker and continue independent work.
 - Keep model training, inference, embeddings, data labeling pipelines and ML evaluation with Codex. Never delegate ML work to Claude 5.6. Split tasks that cross the UI and ML boundary at a typed contract.
 - Supply any needed media files and their attribution to the frontend designer. Keep real learner material, session recordings, identities and raw meeting notes out of the repository, logs and fixtures.
 - Preserve the three flexible learning stages and a shared, project-scoped library. A spelling correction or a practice attempt must preserve the original example. Keep learner answers distinct from checked language evidence.

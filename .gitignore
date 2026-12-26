@@ -31,3 +31,16 @@ exports/
 *.sqlite*
 *.db
 *.glean
+*.zip
+*.m4a
+*.mp3
+*.aac
+*.flac
+*.oga
+*.ogg
+*.opus
+*.wav
+*.mp4
+*.webm
+*.mov
+!apps/app/public/animals/*.wav
