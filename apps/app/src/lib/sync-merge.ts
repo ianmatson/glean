@@ -1,7 +1,8 @@
-import { mergeAttempts } from './recall-history';
-import type { Clip, Item, Language, Lesson, Line, MediaRef } from './types';
+import type { Rows } from './library-format.ts';
+import { mergeAttempts } from './recall-history.ts';
+import type { Clip, Item, Language, Lesson, Line, MediaRef } from './types.ts';
 
-export type Rows = { languages: Language[]; lessons: Lesson[]; items: Item[]; clips: Clip[] };
+export type { Rows };
 type LessonData = { lesson: Lesson; items: Item[]; clips: Clip[] };
 type Keyed = { id: string };
 const byId = <T extends Keyed>(rows: T[]) => new Map(rows.map((row) => [row.id, row]));

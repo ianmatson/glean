@@ -83,7 +83,7 @@
   </section>
 
   <section aria-labelledby="connected">
-    <div class="about"><h2 id="connected">Connected apps</h2><p>Turn notes from a chat into a lesson. You choose what to keep.</p></div>
+    <div class="about"><h2 id="connected">Connected apps</h2><p>Create lessons, practice and manage your library from other apps.</p></div>
     <div class="card"><div class="row"><a class="btn on-raised" href="#/connections">Connections and drafts</a></div></div>
   </section>
 

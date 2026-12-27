@@ -58,10 +58,10 @@ export async function verifySite(site, get, headerOrigin = sites[site]) {
     assert.equal(protectedResource.status, 200)
     const access = await protectedResource.json()
     assert.equal(access.resource, sites.app + '/api/mcp')
-    assert.deepEqual(access.scopes_supported, ['lessons:draft'])
+    assert.deepEqual(access.scopes_supported, ['library:manage'])
     const challenge = await get('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     assert.equal(challenge.status, 401)
-    assert.equal(challenge.headers.get('www-authenticate'), 'Bearer resource_metadata="' + headerOrigin + resource + '", scope="lessons:draft"')
+    assert.equal(challenge.headers.get('www-authenticate'), 'Bearer resource_metadata="' + headerOrigin + resource + '", scope="library:manage"')
     assert.equal(challenge.headers.get('cache-control'), 'no-store')
     await challenge.body?.cancel()
     for (const path of ['/api/drafts', '/api/connections']) {

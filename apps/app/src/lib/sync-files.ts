@@ -1,22 +1,9 @@
-import { checkRows, LIMITS, sha256 } from './backup';
 import { Changed, type Change, type Store } from './db';
-import { IMAGE_TYPE, SOUND_TYPE } from './files';
-import type { Rows } from './sync-merge';
-import { BLOCK, Cloud, SyncError, transfer, validHash } from './sync-wire';
+import { checked, LIMITS, parseManifest, sha256, type FileInfo, type Manifest, type Rows } from './library-format';
+import { BLOCK, Cloud, SyncError, transfer } from './sync-wire';
 import type { StoredBlob } from './types';
 
-interface FileInfo {
-  id: string;
-  type: string;
-  size: number;
-  hashes: string[];
-}
-
-export interface Manifest {
-  version: 1;
-  rows: Rows;
-  files: FileInfo[];
-}
+export { checked, type Manifest } from './library-format';
 
 export type Progress = (done: number, total: number) => void;
 export const meta = (id: string, value: string | number | boolean): Change => ({ store: 'meta', put: { id, value } });
@@ -56,46 +43,10 @@ export async function localManifest(store: Store, version: string, signal: Abort
   return checked({ version: 1, rows, files });
 }
 
-/** Treat a cloud manifest like an imported backup. The only asset paths
- * accepted by checkRows are the bundled public examples. */
-export function checked(input: Manifest): Manifest {
-  if (input.version !== 1 || !Array.isArray(input.files)) throw new Error('Unknown sync format');
-  let size = 0;
-  const files = input.files.map(({ id, type, size: bytes, hashes }) => {
-    if (typeof id !== 'string' || !/^[\w-]{1,200}$/.test(id) || id.startsWith('draft-')
-      || typeof type !== 'string' || type.length > 100 || !(SOUND_TYPE.test(type) || IMAGE_TYPE.test(type))
-      || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > LIMITS.file
-      || !Array.isArray(hashes) || hashes.length !== Math.ceil(bytes / BLOCK) || !hashes.every(validHash)) throw new Error('Invalid media');
-    size += bytes;
-    return { id, type, size: bytes, hashes };
-  }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  if (size > 5 * 1024 ** 3 || files.reduce((sum, file) => sum + file.hashes.length, 0) > 24_000) throw new SyncError(413);
-  const media = byId(files);
-  if (media.size !== files.length) throw new Error('Repeated file');
-  return { version: 1, rows: checkRows(input.rows, media), files };
-}
-
-async function unpack(stream: ReadableStream<Uint8Array>) {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let length = 0;
-  let text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if ((length += value.byteLength) > LIMITS.library) {
-      await reader.cancel();
-      throw new SyncError(413);
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return checked(JSON.parse(text + decoder.decode()) as Manifest);
-}
-
 export async function downloadManifest(cloud: Cloud, parts: string[]) {
   const bytes: ArrayBuffer[] = [];
   for (const hash of parts) bytes.push(await cloud.download(hash));
-  return unpack(new Blob(bytes).stream().pipeThrough(new DecompressionStream('gzip')));
+  return checked(await parseManifest(new Blob(bytes).stream().pipeThrough(new DecompressionStream('gzip'))));
 }
 
 /** A restored archive can use the same local file ID for different bytes.

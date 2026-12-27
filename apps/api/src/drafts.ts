@@ -18,8 +18,7 @@ function expire(db: Database) {
   return db.prepare('DELETE FROM lesson_drafts WHERE expires_at <= unixepoch()')
 }
 
-/** The only operation available to the model. Never return whether another
- * client already proposed these words, a draft's status, or any library data. */
+/** The same proposal from this account gets the same review URL on retry. */
 export async function propose(db: Database, account: string, proposal: Proposal) {
   const content = JSON.stringify(proposal)
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(account + ':' + content))
@@ -38,8 +37,8 @@ export async function propose(db: Database, account: string, proposal: Proposal)
   return result[2]?.results[0]?.id
 }
 
-// The remaining operations require the learner's own browser session.
-// MCP access tokens have no standing here, even with a valid draft URL.
+// These browser routes use the learner's session. MCP calls the shared
+// inbox functions with the account from its own authorization grant.
 export const drafts = new Hono<Env>()
 drafts.use('*', bodyLimit({ maxSize: 1024, onError: c => c.json({ error: 'too_large' }, 413) }))
 drafts.use('*', async (c, next) => {
@@ -53,8 +52,7 @@ drafts.use('*', async (c, next) => {
   await next()
 })
 
-drafts.get('/', async c => {
-  const db = c.env.ACCOUNTS
+export async function listDrafts(db: Database, account: string) {
   const rows = await db.batch([
     expire(db),
     db.prepare(`
@@ -63,20 +61,31 @@ drafts.get('/', async c => {
              created_at * 1000 AS createdAt, expires_at * 1000 AS expiresAt
       FROM lesson_drafts WHERE account_id = ? AND content IS NOT NULL AND expires_at > unixepoch()
       ORDER BY created_at DESC, rowid DESC LIMIT 25
-    `).bind(c.get('account')),
+    `).bind(account),
   ])
-  return c.json({ drafts: rows[1]!.results })
-})
+  return rows[1]!.results
+}
 
-drafts.get('/:id', async c => {
-  const id = c.req.param('id')
-  const row = uuid.test(id) && await c.env.ACCOUNTS.prepare(`
+export async function getDraft(db: Database, account: string, id: string) {
+  const row = uuid.test(id) && await db.prepare(`
     SELECT content, created_at * 1000 AS createdAt, expires_at * 1000 AS expiresAt
     FROM lesson_drafts WHERE account_id = ? AND id = ? AND expires_at > unixepoch()
-  `).bind(c.get('account'), id).first<{ content: string | null; createdAt: number; expiresAt: number }>()
-  if (!row) return c.json({ error: 'not_found' }, 404)
+  `).bind(account, id).first<{ content: string | null; createdAt: number; expiresAt: number }>()
+  if (!row) return undefined
   const { content, createdAt, expiresAt } = row
-  return c.json({ draft: content ? { ...JSON.parse(content), id, createdAt, expiresAt } : null })
+  return content ? { ...JSON.parse(content) as Proposal, id, createdAt, expiresAt } : null
+}
+
+const match = 'account_id = ?1 AND id = ?2 AND expires_at > unixepoch() AND content IS NOT NULL'
+export function discard(db: Database, account: string, id: string) {
+  return db.prepare('DELETE FROM lesson_drafts WHERE ' + match + ' AND lease_until <= unixepoch()').bind(account, id)
+}
+
+drafts.get('/', async c => c.json({ drafts: await listDrafts(c.env.ACCOUNTS, c.get('account')) }))
+
+drafts.get('/:id', async c => {
+  const draft = await getDraft(c.env.ACCOUNTS, c.get('account'), c.req.param('id'))
+  return draft === undefined ? c.json({ error: 'not_found' }, 404) : c.json({ draft })
 })
 
 drafts.post('/:id/:action', async c => {
@@ -89,14 +98,13 @@ drafts.post('/:id/:action', async c => {
   if (account !== accountId) return c.json({ error: 'forbidden' }, 403)
   if (!uuid.test(id)) return c.json({ error: 'not_found' }, 404)
   const db = c.env.ACCOUNTS
-  const match = 'account_id = ?1 AND id = ?2 AND expires_at > unixepoch() AND content IS NOT NULL'
   const free = '(lease_until <= unixepoch() OR lease = ?3)'
   // Serialize the short review-to-IndexedDB handoff across devices. A crash
   // leaves a retryable draft, never a permanently consumed import ticket.
   if (action !== 'discard' && !(action === 'finish' && lease === undefined)
     && (typeof lease !== 'string' || !uuid.test(lease))) return c.json({ error: 'invalid_request' }, 400)
   const query = action === 'discard'
-    ? db.prepare('DELETE FROM lesson_drafts WHERE ' + match + ' AND lease_until <= unixepoch()').bind(account, id)
+    ? discard(db, account, id)
     : action === 'claim'
     ? db.prepare('UPDATE lesson_drafts SET lease = ?3, lease_until = unixepoch() + 90 WHERE ' + match + ' AND ' + free)
         .bind(account, id, lease)

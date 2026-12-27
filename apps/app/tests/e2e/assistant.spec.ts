@@ -15,15 +15,17 @@ const suggest = (extra: Partial<Draft> = {}): Draft => ({
   entries: [entry('How much is it?', 'Kiasi gani?', 'Said while pointing.'), entry('That’s too much'), entry('Two of these', 'Mbili hizi')], ...extra,
 });
 
-/** Where chat apps leave their drafts and ask to be connected, by the rules of `apps/api`. */
+interface Client { client: string; redirectOrigin: string }
+
+/** Where apps leave their drafts and ask to be connected, by the rules of `apps/api`. */
 class Assistant {
   asked: string[] = [];
   drafts: Draft[] = [];
   done = new Set<string>();
-  apps = [{ id: randomUUID(), client: 'Chat Example', redirectOrigin: CALLBACK, createdAt: Date.now() - 3 * DAY }];
-  request: { client: string; redirectOrigin: string } | null = { client: 'Chat Example', redirectOrigin: CALLBACK };
+  apps: (Client & { id: string; createdAt: number })[] = [{ id: randomUUID(), client: 'Chat Example', redirectOrigin: CALLBACK, createdAt: Date.now() - 3 * DAY }];
+  request: Client | null = { client: 'Chat Example', redirectOrigin: CALLBACK };
   callback = `${CALLBACK}/callback`;
-  decision: boolean | undefined;
+  decision: { allow: boolean; libraryAccess?: boolean } | undefined;
   /** The status it answers with instead, by what was asked. */
   refuses: Record<string, number> = {};
   /** It did what it was asked, and the answer got lost. */
@@ -49,9 +51,13 @@ class Assistant {
     if (what === 'connections all') return say(200, { connections: this.apps });
     if (what === 'connections request') return this.request ? say(200, this.request) : say(404, { error: 'not_found' });
     if (what === 'connections decide') {
-      this.decision = (request.postDataJSON() as { allow: boolean }).allow;
+      const { allow, libraryAccess } = request.postDataJSON() as { allow: boolean; libraryAccess?: boolean };
+      if (!this.request) return say(404, { error: 'not_found' });
+      // A yes has to say what to. One from before apps had the library doesn't.
+      if (allow && libraryAccess !== true) return say(400, { error: 'invalid_request' });
+      this.decision = { allow, libraryAccess };
       this.request = null;
-      return say(200, { redirect: `${this.callback}?${this.decision ? 'code=secret' : 'error=access_denied'}` });
+      return say(200, { redirect: `${this.callback}?${allow ? 'code=secret' : 'error=access_denied'}` });
     }
     if (what === 'connections revoke') {
       this.apps = this.apps.filter((app) => app.id !== id);
@@ -95,15 +101,17 @@ test('settings lead to the address to copy, the drafts that wait and the apps th
   await button(page, 'Copy address').click();
   await expect(button(page, 'Copied')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(address);
+  await expect(button(page, 'Copy prompt')).toHaveCount(3);
   // Whatever an app calls itself is only text.
   await expect(page.getByText('<b>Glean</b> support', { exact: true }).first()).toBeVisible();
   // Two connections of one app are told apart by when they were made.
   await expect(page.getByText(/^Connected .+\d:\d\d/)).toHaveCount(2);
+  await expect(page.getByText('If an app stops working, remove Glean from that app and add it again.')).toBeVisible();
   await fitsWidth(page);
   expect(await small(page)).toEqual([]);
 
   await button(page, 'Disconnect Chat Example').click();
-  await expect(page.getByRole('dialog')).toContainText('This connection will stop accepting drafts. Other connections stay active.');
+  await expect(page.getByRole('dialog')).toContainText('This closes one connection. Other connections stay active. Disconnecting won’t undo changes or remove downloaded files.');
   await button(page.getByRole('dialog'), 'Stay connected').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(assistant.apps).toHaveLength(2);
@@ -136,31 +144,46 @@ test('a list that can’t be loaded says so, and the other one still shows', asy
   await expect(page.getByText('No drafts to review.')).toBeVisible();
 });
 
-for (const [choice, allowed] of [['Connect', true], ['Cancel', false]] as const) {
+for (const [choice, allowed] of [['Allow full access', true], ['Cancel', false]] as const) {
   test(`${choice} sends that answer, and only to the address that was shown`, async ({ page, assistant }) => {
     await page.goto(`/#/connect/${REQUEST}`);
     await expect(title(page, 'Connect Chat Example to Glean?')).toBeFocused();
     await expect(page.getByText(CALLBACK, { exact: true })).toBeVisible();
     await expect(page.getByText(ANA.email, { exact: true })).toBeVisible();
-    await expect(page.getByText('It can’t read or change your library.')).toBeVisible();
+    await expect(page.getByText('This app will have full access to your synced library.')).toBeVisible();
+    await expect(page.locator('main').getByRole('listitem')).toHaveText([
+      'Read and download everything, including photos and recordings',
+      'Create, edit and delete lessons, and add recordings',
+      'Run practice and save your results',
+      'Send lesson drafts for you to review',
+    ]);
     await fitsWidth(page);
     expect(assistant.decision).toBeUndefined();
     await button(page, choice).click();
     await expect(title(page, 'Back in the chat')).toBeVisible();
     expect(new URL(page.url()).search).toBe(allowed ? '?code=secret' : '?error=access_denied');
-    expect(assistant.decision).toBe(allowed);
+    expect(assistant.decision).toEqual(allowed ? { allow: true, libraryAccess: true } : { allow: false });
   });
 }
+
+test('a request the server won’t take has to be made again', async ({ page, assistant }) => {
+  assistant.refuses = { 'connections decide': 400 };
+  await page.goto(`/#/connect/${REQUEST}`);
+  await button(page, 'Allow full access').click();
+  await expect(title(page, 'This request has expired')).toBeVisible();
+  await expect(page.getByText('Start again in the app you want to connect.')).toBeVisible();
+  expect(assistant.decision).toBeUndefined();
+});
 
 test('an answer never goes to another address, and a used request can’t be answered again', async ({ page, assistant }) => {
   assistant.callback = 'https://chat.example.com.elsewhere.example/callback';
   await page.goto(`/#/connect/${REQUEST}`);
-  await button(page, 'Connect').click();
+  await button(page, 'Allow full access').click();
   await expect(page.getByRole('alert')).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
   await page.reload();
   await expect(title(page, 'This request has expired')).toBeVisible();
-  await expect(button(page, 'Connect')).toHaveCount(0);
+  await expect(button(page, 'Allow full access')).toHaveCount(0);
 });
 
 test.describe('from outside', () => {
@@ -168,7 +191,7 @@ test.describe('from outside', () => {
 
   test('signing in leads on to the request, with an empty library', async ({ page, accounts, assistant }) => {
     await page.goto(`/#/connect/${REQUEST}`);
-    await expect(page.getByText('Sign in to connect your chat app.')).toBeVisible();
+    await expect(page.getByText('Sign in to connect your app.')).toBeVisible();
     expect(assistant.asked).toEqual([]);
     await signIn(page, accounts);
     await expect(title(page, 'Connect Chat Example to Glean?')).toBeVisible();
@@ -370,10 +393,10 @@ test('it all fits a narrow phone with larger text', async ({ page, context, assi
   const chrome = await context.newCDPSession(page);
   await chrome.send('Page.enable');
   await chrome.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 20 } });
-  for (const [at, name] of [['connections', 'Copy address'], [`connect/${REQUEST}`, 'Connect'], [`draft/${draft.id}`, 'Add lesson']] as const) {
+  for (const [at, name] of [['connections', 'Copy address'], [`connect/${REQUEST}`, 'Allow full access'], [`draft/${draft.id}`, 'Add lesson']] as const) {
     await page.goto(`/#/${at}`);
     await expect(button(page, name)).toBeVisible();
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main :is(button, a, textarea, p, b, dd), .bar *')].filter((node) => {
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main :is(button, a, textarea, p, li, b, dd), .bar *')].filter((node) => {
       const { left, right, width } = node.getBoundingClientRect();
       return node.checkVisibility() && !node.closest('.hidden') && width > 0 && (left < -1 || right > innerWidth + 1 || (node.matches('textarea, button') && node.scrollHeight > node.clientHeight + 1));
     }).map((node) => node.outerHTML.slice(0, 120))), { message: at }).toEqual([]);

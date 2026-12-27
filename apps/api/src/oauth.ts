@@ -6,7 +6,7 @@ import { body, limited, sameOrigin, sessionToken, type Env } from './auth.ts'
 
 type Ctx = Context<Env>
 const production = 'https://app.glean.ianm.app'
-const scope = 'lessons:draft'
+const scope = 'library:manage'
 const grants = ['authorization_code', 'refresh_token']
 const hex = /^[0-9a-f]{64}$/
 const consentSeconds = 600
@@ -35,8 +35,8 @@ async function challenge(verifier: string) {
   return btoa(String.fromCharCode(...await sha256(verifier))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-// The label on the consent screen comes from the callback, never a name,
-// URL, or logo supplied by the client. No redirects with query or fragments.
+// Use the exact callback selected for this request, even if a client lists
+// several destinations. Registration metadata is untrusted and never fetched.
 function clientName(uri: unknown) {
   if (typeof uri !== 'string' || uri.length > 1024) return
   if (uri === 'https://chatgpt.com/connector_platform_oauth_redirect'
@@ -44,10 +44,23 @@ function clientName(uri: unknown) {
   if (uri === 'https://claude.ai/api/mcp/auth_callback') return 'Claude'
   if (/^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}(\/[A-Za-z0-9._~/-]*)?$/.test(uri)
       && URL.canParse(uri) && new URL(uri).port) return 'Local app'
+
+  // Check the raw form first. URL parsing alone normalizes backslashes,
+  // dot segments and other spellings that could disguise the destination.
+  const hosted = /^https:\/\/[A-Za-z0-9.-]+(?::[1-9]\d{0,4})?(\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*\/?)$/.exec(uri)
+  if (!hosted || !URL.canParse(uri)) return
+  const url = new URL(uri)
+  if (url.pathname !== hosted[1] || url.hostname.length > 253) return
+  const labels = url.hostname.split('.')
+  if (labels.length < 2 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return
+  const tld = labels.at(-1)!
+  if (!/^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(tld) || ['local', 'internal', 'arpa', 'onion', 'invalid'].includes(tld)) return
+  if (labels.some(label => ['chatgpt', 'claude', 'localhost'].includes(label))) return
+  return url.host
 }
 
 function describe(redirect: string) {
-  return { client: clientName(redirect)!, redirectOrigin: new URL(redirect).origin }
+  return { client: clientName(redirect)!, redirectOrigin: new URL(redirect).origin, libraryAccess: true }
 }
 
 function unique(params: URLSearchParams) {
@@ -169,8 +182,8 @@ oauth.get('/api/oauth/authorize', async c => {
   const [, inserted] = await db.batch([
     db.prepare('DELETE FROM oauth_requests WHERE expires_at <= unixepoch()'),
     db.prepare(`
-      INSERT INTO oauth_requests(request_hash, browser_hash, client_id, redirect, challenge, state, expires_at)
-      SELECT ?, ?, ?, ?, ?, ?, unixepoch() + ? WHERE (SELECT COUNT(*) FROM oauth_requests) < 2000
+      INSERT INTO oauth_requests(request_hash, browser_hash, client_id, redirect, challenge, state, expires_at, library_access)
+      SELECT ?, ?, ?, ?, ?, ?, unixepoch() + ?, 1 WHERE (SELECT COUNT(*) FROM oauth_requests) < 2000
     `).bind(await digest(id), await digest(browser), client, redirect, pkce, state, consentSeconds),
   ])
   if (!inserted!.meta.changes) return limited(c, 60)
@@ -210,7 +223,7 @@ async function pending(c: Ctx, id: string) {
 // Compare the cookie and the still-live session in the same D1 transaction
 // that consumes the request, even if another tab just switched accounts.
 const matches = `
-  request_hash = ?1 AND browser_hash = ?2 AND expires_at > unixepoch()
+  library_access = 1 AND request_hash = ?1 AND browser_hash = ?2 AND expires_at > unixepoch()
     AND EXISTS (SELECT 1 FROM oauth_clients WHERE id = client_id AND issuer = ?3)
     AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?4 AND account_id = ?5 AND expires_at > unixepoch())
 `
@@ -224,17 +237,19 @@ oauth.get('/api/connections/requests/:id', async c => {
 })
 
 oauth.post('/api/connections/requests/:id', async c => {
-  const { accountId, allow } = await body(c)
+  const { accountId, allow, libraryAccess } = await body(c)
   if (accountId !== c.get('account')) return c.json({ error: 'forbidden' }, 403)
-  if (typeof allow !== 'boolean') return c.json({ error: 'invalid_request' }, 400)
+  // A cached page that only described drafting sends just { allow: true }.
+  // Do not issue a code until the page confirms it displayed library access.
+  if (typeof allow !== 'boolean' || (allow && libraryAccess !== true)) return c.json({ error: 'invalid_request' }, 400)
   const expected = await pending(c, c.req.param('id'))
   if (!expected) return c.json({ error: 'not_found' }, 404)
   const db = c.env.ACCOUNTS
   const code = randomToken()
   const batch = [db.prepare('DELETE FROM oauth_connections WHERE expires_at <= unixepoch()')]
   if (allow) batch.push(db.prepare(`
-    INSERT INTO oauth_connections(id, account_id, client_id, resource, redirect, challenge, code_hash, created_at, expires_at)
-    SELECT ?6, ?5, client_id, ?7, redirect, challenge, ?8, unixepoch(), unixepoch() + ?9
+    INSERT INTO oauth_connections(id, account_id, client_id, resource, redirect, challenge, code_hash, created_at, expires_at, library_access)
+    SELECT ?6, ?5, client_id, ?7, redirect, challenge, ?8, unixepoch(), unixepoch() + ?9, library_access
     FROM oauth_requests WHERE ${matches}
   `).bind(...expected, crypto.randomUUID(), resource(c), await digest(code), codeSeconds))
   batch.push(db.prepare('DELETE FROM oauth_requests WHERE ' + matches + ' RETURNING redirect, state').bind(...expected))
@@ -248,7 +263,7 @@ oauth.post('/api/connections/requests/:id', async c => {
 oauth.get('/api/connections', async c => {
   const { results } = await c.env.ACCOUNTS.prepare(`
     SELECT id, redirect, created_at FROM oauth_connections
-    WHERE account_id = ? AND resource = ? AND expires_at > unixepoch() ORDER BY created_at DESC
+    WHERE library_access = 1 AND account_id = ? AND resource = ? AND expires_at > unixepoch() ORDER BY created_at DESC
   `).bind(c.get('account'), resource(c)).all<{ id: string; redirect: string; created_at: number }>()
   return c.json({
     connections: results.map(row => ({ id: row.id, ...describe(row.redirect), createdAt: row.created_at * 1000 })),
@@ -291,7 +306,7 @@ oauth.post('/api/oauth/token', async c => {
     // registered value for clients that still send it. PKCE is mandatory.
     if (!hex.test(params.code ?? '') || (params.redirect_uri !== undefined && !clientName(params.redirect_uri))
       || !/^[A-Za-z0-9._~-]{43,128}$/.test(params.code_verifier ?? '')) return invalid()
-    const match = 'client_id = ? AND resource = ? AND code_hash = ? AND challenge = ? AND redirect = COALESCE(?, redirect)'
+    const match = 'library_access = 1 AND client_id = ? AND resource = ? AND code_hash = ? AND challenge = ? AND redirect = COALESCE(?, redirect)'
     const expected = [client, resource(c), await digest(params.code!), await challenge(params.code_verifier!), params.redirect_uri ?? null]
     const [, issued] = await db.batch([
       // A second exchange with the same verifier is a replay. No token from
@@ -307,7 +322,7 @@ oauth.post('/api/oauth/token', async c => {
   } else if (params.grant_type === 'refresh_token') {
     if (!refresh || !hex.test(params.refresh_token ?? '')) return invalid()
     const expected = [client, resource(c), await digest(params.refresh_token!)]
-    const valid = 'client_id = ? AND resource = ? AND refresh_hash = ? AND expires_at > unixepoch()'
+    const valid = 'library_access = 1 AND client_id = ? AND resource = ? AND refresh_hash = ? AND expires_at > unixepoch()'
     const [, , rotated] = await db.batch<{ lifetime: number }>([
       db.prepare(`
         DELETE FROM oauth_connections WHERE client_id = ? AND resource = ?
@@ -349,14 +364,13 @@ oauth.post('/api/oauth/revoke', async c => {
   return c.body(null, 200)
 })
 
-// No session fallback. Neither the token nor this interface carries a name,
-// a mailbox, or permission to read the library.
+// A browser session cannot substitute for an MCP token or change its owner.
 export async function bearer(c: Ctx): Promise<string | null> {
   if (!validHost(c) || c.req.path !== '/api/mcp') return null
   const token = /^Bearer ([a-f0-9]{64})$/i.exec(c.req.header('Authorization') ?? '')?.[1]
   if (!token) return null
   return c.env.ACCOUNTS.prepare(`
     SELECT account_id FROM oauth_connections
-    WHERE access_hash = ? AND resource = ? AND access_until > unixepoch() AND expires_at > unixepoch()
+    WHERE library_access = 1 AND access_hash = ? AND resource = ? AND access_until > unixepoch() AND expires_at > unixepoch()
   `).bind(await digest(token), resource(c)).first<string>('account_id')
 }

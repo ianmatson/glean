@@ -62,25 +62,29 @@ The [sync engine](../apps/app/src/lib/sync-engine.ts) reads only committed langu
 
 The pilot allows 5 GiB of committed objects per account, up to 24,000 media blocks, 256 MiB per file, a 32 MiB uncompressed manifest and 256 publishing browser IDs. D1 reservations cap staged plus live data at 5.5 GiB and 30,000 blocks. Large replacements near the limit can require a separate deletion pass. Preserve and check a backup before freeing space. See [release operations](releases.md) for deployment and cleanup.
 
-## Chat connections
+## Agents and custom clients
 
-[Setup and examples](assistants.md) · [Tool](../apps/api/src/mcp.ts) · [Authorization](../apps/api/src/oauth.ts) · [Inbox](../apps/api/src/drafts.ts)
+[Connect an app](assistants.md) · [Client reference](mcp.md) · [Server](../apps/api/src/mcp.ts) · [Authorization](../apps/api/src/oauth.ts)
 
-A learner can work with a chat app of their choice and send just a proposed set to Glean. No model runs on Glean's servers. The [MCP SDK](https://ts.sdk.modelcontextprotocol.io/v2/serving/http) handles Streamable HTTP at `/api/mcp`. The only tool is `draft_lesson`. The three optional prompt templates operate on content the learner supplied in chat. A client without prompt support can call the tool directly.
+The [MCP SDK](https://ts.sdk.modelcontextprotocol.io/v2/serving/http) handles Streamable HTTP at `/api/mcp`. Clients discover the tools, schemas and optional prompts at runtime. They can work directly in a learner’s synced library or use the draft inbox. The [example client](../examples/glean.mjs) illustrates how a custom UI can use the same service.
 
-### What a connection can do
+A [library operation](../apps/api/src/agent-registry.ts) resolves the account from the access token, reads the current cloud revision and validates its manifest. Library mutations require `expectedRevision` and publish through the same D1 transaction as browser sync. An outdated edit fails with `conflict`. The caller can fetch the new state before resubmitting. Media travels separately in content-addressed blocks. An agent can stage a multipart recording without creating a half-uploaded item. Browser and server use the same validation, transcript edits, Recall scheduling and listening quiz logic. An answer updates practice history. A speaker check records separate evidence for the exact wording a speaker confirmed.
 
-Glean publishes [OAuth resource and authorization server metadata](https://modelcontextprotocol.io/specification/latest/basic/authorization). A public client registers an exact callback for ChatGPT, Claude or a local app on a loopback port. Glean checks the callback against the registration and derives its label from the destination. It never fetches third-party client metadata. The browser must present the original request cookie, a verified session and an explicit decision within ten minutes. The authorization code lasts two minutes. Token exchange binds the S256 verifier, issuer, client and MCP resource. The sole scope is `lessons:draft`.
+### Authorization
+
+Glean publishes [OAuth resource and authorization server metadata](https://modelcontextprotocol.io/specification/latest/basic/authorization). A public client registers an exact callback for ChatGPT, Claude, a hosted HTTPS client or a local app on a loopback port. Glean checks the callback against the registration and derives its label from the destination. It never fetches third-party client metadata. The browser must present the original request cookie, a verified session and an explicit decision within ten minutes. The authorization code lasts two minutes. Token exchange binds the S256 verifier, issuer, client and MCP resource. Every grant has the single scope `library:manage`. Older connections must reauthorize.
 
 D1 stores hashes of the opaque credentials. Access lasts up to an hour. Clients registered for refresh can rotate a refresh token within 30 days, for at most 180 days from approval. Reuse revokes the connection. A sign-out ends that browser session. Disconnecting in Settings ends the external grant.
 
-The server requires an access token on every MCP POST. It returns a review URL and count for a proposal. There is no tool to read the library, inspect approval status, accept drafts, mark a speaker check, or receive an identity. The URL alone grants no access. Inbox and consent actions require the Glean browser session. OAuth access does not confer permission to share or train on any recording.
+A connected client has full access to the synced language data, including downloads, edits and deletions. Local changes appear after the device syncs. Login sessions and the list of connected apps are managed through the signed-in browser. The example exporter separates speaker checks from personal practice results. No hosted model or training job runs as part of this service.
 
-### From a proposal to a lesson
+### Optional review
 
 An account can have 25 pending drafts with 1–100 entries apiece. A normalized payload fingerprint within that account makes retries return the same link. A draft expires seven days after creation. Listing drafts or sending another clears expired rows. Discard removes the draft. Successful acknowledgement erases the proposed text and leaves a receipt until expiry. The account can have up to 500 pending drafts and receipts combined.
 
-Review happens in the app. Duplicate suggestions compare cues and expressions on the device and preserve meaningful accents. A learner can keep homonyms. The destination, edits and duplicate matches never go to the assistant. Work in progress stays in the browser tab. On approval a 90-second claim prevents competing saves. One IndexedDB transaction writes the lesson and its items, including a new language if needed. Stable keys protect edits on retry. A failed local save releases the claim, and an interrupted claim times out. If the final acknowledgement was lost, reopening the review or inbox can finish it once the claim expires. Accepted lessons follow normal backup, sync, offline and speaker-check rules.
+The app and MCP share the same duplicate hints. They preserve accents and let the learner keep homonyms. A custom client can read, edit on acceptance, save or discard a proposal. Saving through MCP checks the library revision, draft availability and browser lease, publishes the lesson and clears the draft contents in one transaction.
+
+In the browser, a 90-second claim prevents competing saves. One IndexedDB transaction writes the lesson and its items, including a new language if needed. Stable keys protect edits on retry. A failed local save releases the claim, and an interrupted claim times out. If the final acknowledgement was lost, reopening the review or inbox can finish it once the claim expires. Accepted lessons follow normal backup, sync, offline and speaker-check rules.
 
 ## Design for later reuse
 

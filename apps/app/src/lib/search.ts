@@ -1,4 +1,4 @@
-import type { Item } from './types';
+import type { Item } from './types.ts';
 
 // Letters that don't come apart into a base letter and an accent. Someone
 // searching from an ordinary keyboard should still find them.

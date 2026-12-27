@@ -17,7 +17,7 @@ const SETS = [
 export const SAMPLE_LANGUAGE = 'sample-indonesian';
 export const SAMPLE_LESSON = 'sample-table';
 export const SAMPLE_LESSONS: string[] = SETS.map((set) => set.lesson);
-export const SAMPLE_ASSET = /^\/(animals|table)\/[a-z]+\.(jpg|wav)$/;
+export { SAMPLE_ASSET } from './library-format';
 /** A taste of it, for someone who hasn't opened it yet. */
 export const SAMPLE_PICTURES = SETS[0].words.slice(0, 3).map(([key]) => ({ item: SETS[0].item(key), media: { kind: 'asset', path: `/table/${key}.jpg` } as const }));
 

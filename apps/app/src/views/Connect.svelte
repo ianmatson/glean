@@ -6,7 +6,7 @@
   import { leadsTo, named } from '../lib/client';
   import { arrived } from '../lib/route.svelte';
 
-  /** An app asks to send drafts. Says exactly who gets the answer and what they could do with it, and waits for a yes or a no. */
+  /** An app asks for a way in. Says exactly who gets the answer and what they could do with it, and waits for a yes or a no. */
   let { id }: { id: string } = $props();
   let asked = $state.raw<{ client: string; redirectOrigin: string } | null>(null);
   let gone = $state(false);
@@ -21,7 +21,8 @@
 
   function wrong(error: unknown) {
     const status = (error as { status?: number })?.status;
-    if (status === 404 || status === 409 || status === 410) gone = true;
+    // One the server won't take has to be made again, just like one that's too old.
+    if (status === 400 || status === 404 || status === 409 || status === 410) gone = true;
     else problem = navigator.onLine ? 'We couldn’t reach Glean. Check your connection and try again.' : 'You’re offline. Connect and try again.';
     if (status === 401) void account.check();
   }
@@ -68,7 +69,7 @@
 <Front>
   {#if gone}
     <h1 tabindex="-1">This request has expired</h1>
-    <p class="lead">Start again in your chat app.</p>
+    <p class="lead">Start again in the app you want to connect.</p>
     <div class="choices"><a class="btn" href="#/">Open Glean</a></div>
   {:else if asked && account.email}
     <h1 tabindex="-1" class={{ long: client.length > 16 }}>Connect <bdi>{client}</bdi> to Glean?</h1>
@@ -76,16 +77,24 @@
       <div><dt>You’ll return to</dt><dd class="origin">{asked.redirectOrigin}</dd></div>
       <div><dt>Signed in as</dt><dd>{account.email}</dd></div>
     </dl>
-    <p class="lead">This app can send you lesson drafts. It can’t read or change your library. You decide which drafts to add.</p>
+    <div class="access">
+      <p class="lead"><b>This app will have full access to your synced library.</b> It can:</p>
+      <ul>
+        <li>Read and download everything, including photos and recordings</li>
+        <li>Create, edit and delete lessons, and add recordings</li>
+        <li>Run practice and save your results</li>
+        <li>Send lesson drafts for you to review</li>
+      </ul>
+    </div>
     {#if stayed}
-      <div class="choices"><button class="btn primary" onclick={() => location.replace(onward)}>Return to your chat app</button></div>
+      <div class="choices"><button class="btn primary" onclick={() => location.replace(onward)}>Return to the app</button></div>
     {:else}
       <div class="choices">
-        <button class="btn primary" aria-disabled={!!doing} onclick={() => answer(true)}>{doing === 'allowing' ? 'Connecting…' : 'Connect'}</button>
+        <button class="btn primary" aria-disabled={!!doing} onclick={() => answer(true)}>{doing === 'allowing' ? 'Connecting…' : 'Allow full access'}</button>
         <button class="btn" aria-disabled={!!doing} onclick={() => answer(false)}>{doing === 'refusing' ? 'Canceling…' : 'Cancel'}</button>
       </div>
     {/if}
-    {#if problem}<p class="problem" role="alert">{problem}</p>{:else}<p class="soft small">Connect only if you recognize this address.</p>{/if}
+    {#if problem}<p class="problem" role="alert">{problem}</p>{:else}<p class="soft small">Only allow access if you recognize the app and its return address.</p>{/if}
   {:else}
     <h1 tabindex="-1">Connect to Glean</h1>
     {#if problem}
@@ -105,6 +114,9 @@
   dt { color: var(--ink-2); font-size: 0.9375rem; }
   dd { font-weight: 550; overflow-wrap: anywhere; }
   .origin { font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+  .access { display: grid; gap: 8px; }
+  .access ul { display: grid; gap: 6px; padding-left: 1.2em; list-style: disc; line-height: 1.4; }
+  .access li::marker { color: var(--ink-2); }
   .choices { display: flex; flex-wrap: wrap; gap: 10px; }
   .choices .btn { min-height: 56px; padding-inline: 32px; border-radius: 28px; }
   .problem { font-weight: 550; }

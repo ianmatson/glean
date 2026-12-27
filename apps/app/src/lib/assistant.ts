@@ -69,7 +69,7 @@ export async function requestInfo(id: string) {
 export const disconnect = (id: string) => change('connections/' + key(id) + '/revoke');
 export async function decide(id: string, allow: boolean) {
   // Only the server has the registered callback. Never navigate to a query parameter.
-  const { redirect } = await api<{ redirect: string }>('connections/requests/' + key(id), { allow });
+  const { redirect } = await api<{ redirect: string }>('connections/requests/' + key(id), { allow, ...(allow && { libraryAccess: true }) });
   const url = new URL(redirect);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
     throw new RequestFailure(400);

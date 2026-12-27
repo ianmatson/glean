@@ -1,36 +1,56 @@
-# Turn a chat into a Glean lesson
+# Use Glean from chat or build your own app
 
-Send up to 100 words, phrases or steps at a time. You can start before you’ve recorded a word.
+Grade a Recall card in chat and Glean updates its schedule. You can build your own practice screen with the same cards, photos and recordings.
 
-## Connect your chat app
+## Connect to Glean
 
 Copy the server address from [Connected apps](https://app.glean.ianm.app/#/connections) or use `https://app.glean.ianm.app/api/mcp`.
 
-- **ChatGPT** — Open [Plugins](https://chatgpt.com/plugins) and choose **+ → Add custom MCP server**. Name it Glean, enter “Send lesson drafts to Glean” as the description and paste the address under **Connection**. Choose **OAuth**. Read the warning, choose **Create as a plugin**, then review the `draft_lesson` tool and install the plugin. Type `@` in a new chat to select Glean. [ChatGPT setup guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
-- **Claude** — In [Connectors](https://claude.ai/customize/connectors), choose **+ Add → Add custom connector**. Paste the address and choose **OAuth** with **Automatic registration (DCR)**. Add the connector, then choose **Connect**. [Claude setup guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- **ChatGPT** — In [Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**. Name it Glean and enter a short description. Paste the address under **Connection**, choose **OAuth** and follow the prompts to create and install the plugin. Type `@` in a new chat and select Glean. [Setup guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+- **Claude** — In [Connectors](https://claude.ai/customize/connectors), choose **+ Add → Add custom connector**. Paste the address, choose **OAuth** with **Automatic registration (DCR)** and add the connector. Choose **Connect**. [Setup guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 
-If asked about [OAuth settings](https://developers.openai.com/plugins/build/auth), choose dynamic client registration (DCR) with a public client. Leave the client ID and secret blank. Your account or workspace may restrict custom connections.
+Sign in with the email you use for Glean. **Every connected app gets full access to your synced library.** It can read, add, edit and delete lessons, photos and recordings. Check the account and return address before choosing **Allow full access**.
 
-Sign in when Glean opens. Check your email address and the site you’ll return to before choosing **Connect**.
+If you connected when Glean only accepted drafts, that connection no longer works. Remove Glean from the other app and add it again to reconnect.
 
-## Try a lesson
+## Try it with your lessons
 
-Use the local name for the language you’re learning.
+Audio playback and file uploads depend on the app you connect.
 
-> Send Glean a Words lesson for [language]. I want to ask about a cup, a bowl and a cooking pot. Leave the translations blank so I can record them tomorrow.
+> Find the words I saved from my last story. Show me each one next to the transcript line where I heard it. Which lines still need a speaker check?
 
-> Send Glean a Routine for [language] called “Making tea.” Keep the steps in the order I wrote them. Use only the words I supplied. Add a question for the speaker to each step.
+> Make a Routine called “Making tea” from these notes. Keep the steps in order and attach my photos and recordings to the matching steps. Leave missing words blank.
 
-## Choose what to keep
+> Give me five cards due for Recall, one at a time. Wait for my answer, then show me the original. Save my grade when I say No, With effort or Yes.
 
-Open the review link in chat or go to **Settings → Connected apps → Connections and drafts** in Glean. Choose the language, edit the wording and put any steps in order.
+> Quiz me on “Making tea.” Play a recording and let me pick the picture. Score my first try on each step in Glean. Show me which ones I missed.
 
-**Possible repeat** means the reminder or wording matches another entry in the draft or in that language on this device. Choose **Skip repeats** to leave those out. Use **Keep** to bring back a word with a different meaning.
+> Export the examples a speaker checked in this story. Keep the exact wording.
 
-Choose **Add lesson** to save it. You can record missing answers offline and use **Check** with a speaker later. Adding a lesson leaves all wording unverified.
+Only mark a line as checked when a speaker has confirmed those exact words. Practice answers don’t verify a transcript. Glean doesn’t currently train models on these examples.
 
-## What stays online
+## Build your own practice screen
 
-The chat app can send drafts, but it can’t read or change your library. Leave names and sensitive details out of the chat. Under **Your apps**, choose **Disconnect** to remove a connection. If you connected the same app twice, disconnect both to stop new drafts from that app. Existing drafts and lessons stay in place.
+> Build me a local app using `https://app.glean.ianm.app/api/mcp`. Show one Indonesian Recall card at a time. Give me a big replay button. Hide the answer until I press space. Map 1, 2 and 3 to No, With effort and Yes. Save each grade in Glean.
 
-Drafts stay online even when sync is paused. Adding or discarding a draft clears its contents from the inbox. After seven days you can’t open the draft. Glean deletes expired drafts on the next inbox load or draft submission. Saved lessons follow your sync settings.
+To try the [example client](../examples/glean.mjs), run `node examples/glean.mjs` from the repository root after `npm ci`. See the [MCP reference](mcp.md) for the full set of tools.
+
+Use a local process to connect over Streamable HTTP. Register a public OAuth client with a loopback callback such as `http://127.0.0.1:8765/callback`. Use dynamic registration and PKCE (S256). Glean has one OAuth scope, `library:manage`.
+
+1. Call `get_library` for the language ID and current `revision`.
+2. Fetch cards with `get_recall_queue`. Pass each card’s `prompt` unchanged to `grade_recall` with the learner’s grade (`again`, `hard` or `good`).
+3. Send the latest `revision` as `expectedRevision` with each library change, including grades. Each save returns a new revision. On a conflict, read the library again and check what changed before retrying.
+
+## Review a draft first
+
+You can ask for a draft whenever you want to review a lesson before adding it. The app keeps full access.
+
+> Use `draft_lesson` to send me a Words lesson for Indonesian. I want to ask about a cup, a bowl and a cooking pot. Leave the translations blank and give me the review link.
+
+Open the link, choose the language and edit the wording. **Skip repeats** leaves out possible duplicates. Choose **Keep** for a word with a different meaning. **Add lesson** saves it to your library.
+
+Drafts hold up to 100 words, phrases or routine steps. They stay online even when sync is paused and expire after seven days.
+
+## Sync and access
+
+Missing a lesson? Check **Settings → Sync** on the device where you made it. Pausing sync leaves the online copy accessible. To stop access, choose **Disconnect** for each connection in [Your apps](https://app.glean.ianm.app/#/connections).

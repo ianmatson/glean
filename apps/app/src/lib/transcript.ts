@@ -1,4 +1,4 @@
-import type { Line, Mark } from './types';
+import type { Line, Mark } from './types.ts';
 
 // Everything here is plain data in, plain data out. The editor keeps the screen.
 

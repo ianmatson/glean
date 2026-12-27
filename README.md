@@ -54,7 +54,13 @@ The two frontends build independently. During development and preview the app pr
 
 [Recall](docs/recall.md) schedules understanding and speaking separately. Your answers only affect practice. To verify a transcript, use **Check** and listen to the original with the speaker.
 
-You can also [turn notes from ChatGPT or Claude into a lesson](docs/assistants.md). The chat app can send you a draft to review, but it can’t read or change your library.
+## Connect to Glean over MCP
+
+[Connect ChatGPT or Claude](docs/assistants.md) to `https://app.glean.ianm.app/api/mcp` with OAuth. You can edit lessons, play recordings or [build your own practice screen](docs/assistants.md#build-your-own-practice-screen) with the same cards and schedule you use in Glean.
+
+> Which words did I miss the last time I tried to say them? Show me the pictures one at a time. Let me try before you play the recording.
+
+Every connected app has full access to your synced library. It can read, change and delete lessons, photos and recordings. If you connected when Glean only accepted drafts, reconnect the app. You can still [review a draft first](docs/assistants.md#review-a-draft-first).
 
 ## Try an offline lesson
 

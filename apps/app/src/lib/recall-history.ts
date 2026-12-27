@@ -1,4 +1,4 @@
-import type { Attempt } from './types';
+import type { Attempt } from './types.ts';
 
 // Keep the latest memory state even when the first practice dates roll off.
 // A long run of misses in one direction must not evict the other direction.

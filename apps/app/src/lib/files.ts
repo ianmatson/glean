@@ -1,9 +1,7 @@
-const LONGEST_SIDE = 1600;
+import { LARGEST_FILE, SOUND_TYPE } from './library-format';
+export { IMAGE_TYPE, LARGEST_FILE, SOUND_TYPE } from './library-format';
 
-/** What a backup may hold. Anything added to the library must fit these. */
-export const IMAGE_TYPE = /^image\/(jpeg|png|webp|gif)$/;
-export const SOUND_TYPE = /^(audio\/[\w.+-]+|video\/(mp4|webm))$/;
-export const LARGEST_FILE = 256 * 1024 * 1024;
+const LONGEST_SIDE = 1600;
 
 const TYPES: Record<string, string> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', mov: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac' };
 

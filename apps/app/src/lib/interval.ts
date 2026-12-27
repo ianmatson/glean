@@ -3,7 +3,7 @@ import {
   schedulerLearningStepsMiddleware, schedulerMaximumIntervalMiddleware, schedulerMonotonicIntervalMiddleware,
 } from 'ts-fsrs';
 import { FSRS6Model, FSRS6_DEFAULT_WEIGHTS } from 'ts-fsrs/models/fsrs-6';
-import type { Attempt } from './types';
+import type { Attempt } from './types.ts';
 
 // Use the same model on every device. Install only the policies we use so
 // there's no dynamic model download or random change between preview and save.

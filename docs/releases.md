@@ -37,9 +37,9 @@ Rolling back a Worker leaves D1 and local libraries intact. The pre-account app 
 
 ## MCP and the draft inbox
 
-Apply the additive migrations `0003_oauth.sql` and `0004_lesson_drafts.sql` together before deploying the connection screens. A rollback to the previous Worker leaves the new tables unused. No new service credentials or hosted model are needed.
+Apply `0003_oauth.sql`, `0004_lesson_drafts.sql` and `0005_library_access.sql` in order before release. The last migration marks old requests and connections as lacking full consent. It keeps client registrations usable. The new Worker accepts a single scope, `library:manage`. Clients authorized under the old service must reconnect. A cached approval page cannot grant broader access. Newer connections can only use the tools exposed by the deployed Worker. No separate model service is required.
 
-[The integration test](../infra/mcp.test.mjs) runs the official MCP client against a disposable Worker. It registers a loopback callback, simulates a browser's approval, exchanges a code and sends a lesson using both supported protocol generations. No external chat account or real mailbox is involved. Run it with `node --test infra/mcp.test.mjs` after building the app and API.
+[The SDK integration test](../infra/mcp.test.mjs) exercises discovery, authorization, draft review, direct edits, recordings, transcripts, Recall, quizzes, browser sync and disconnection. [The client test](../infra/glean-client.test.mjs) runs the local OAuth callback, including cancellation and revoked access. Both use disposable Workers and simulated mail. Run `node --test infra/mcp.test.mjs infra/glean-client.test.mjs` after building the app and API.
 
 Production checks cover both discovery paths, the OAuth challenge at the MCP URL and signed-out denial for drafts and connections. They never register clients, create drafts or authorize a connection. To diagnose a hosted connection, start with [setup](assistants.md). Verify the callback and public-client registration settings. Keep tokens, browser cookies, consent links and client content out of logs and reports.
 

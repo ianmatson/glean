@@ -91,6 +91,7 @@ describe('assistant requests', () => {
     const local = 'http://127.0.0.1:3456/callback';
     send.mockResolvedValueOnce(Response.json({ redirect: local }));
     expect(await decide('abc-12', true)).toBe(local);
+    expect(body(5)).toEqual({ accountId: 'one', allow: true, libraryAccess: true });
   });
 
   it('rechecks authentication only for server-side session errors', async () => {

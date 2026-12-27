@@ -1,10 +1,5 @@
-import { sha256 } from './backup';
-
-export const BLOCK = 4 * 1024 * 1024;
-export const validHash = (hash: unknown): hash is string => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash);
-export class SyncError extends Error {
-  constructor(readonly status: number) { super('Sync request failed'); }
-}
+import { BLOCK, sha256, SyncError, validHash } from './library-format';
+export { BLOCK, SyncError, validHash } from './library-format';
 
 export interface Head {
   revision: number;
