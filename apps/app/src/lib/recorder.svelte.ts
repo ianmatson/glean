@@ -1,4 +1,4 @@
-import { commit, libraryName, readAll, readOne, type Change, type Store } from './db';
+import { commit, libraryName, current, readOne, type Change, type Store } from './db';
 import { library, newId } from './library.svelte';
 import { player } from './player.svelte';
 import { stayAwake } from './wake';
@@ -41,8 +41,8 @@ function explain(error: unknown): string {
 const partId = (draft: Draft, part: number) => `draft-${draft.id}-${part}`;
 const rowOf = (draft: Draft) => `${DRAFT}:${draft.id}`;
 /** What's left in a library of recordings that never got saved, the oldest first. */
-export async function draftsIn(library: Pick<Store, 'all'>, strict = false): Promise<Draft[]> {
-  const rows = (await library.all('meta')).filter(({ id }) => id.startsWith(DRAFT));
+export async function draftsIn(library: Pick<Store, 'metadata'>, strict = false): Promise<Draft[]> {
+  const rows = await library.metadata(DRAFT);
   const drafts = rows.flatMap(({ id, value }): Draft[] => {
     try {
       const draft = JSON.parse(String(value)) as Draft;
@@ -280,7 +280,7 @@ class Recorder {
     // Another tab may still be making it. Once that tab is done, or gone, there may be something to keep.
     if (held) await locks!.request(lockName(), { mode: 'shared' }, () => {});
     if (this.busy) return;
-    const found = await draftsIn({ all: readAll });
+    const found = await draftsIn(current());
     this.#cutOff = [...this.#cutOff, ...found.filter(({ id }) => !this.#cutOff.some((known) => known.id === id))];
   }
 

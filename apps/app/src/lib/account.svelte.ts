@@ -8,6 +8,7 @@ import { library } from './library.svelte';
 import { notice } from './notice.svelte';
 import { prefs } from './prefs.svelte';
 import { recorder } from './recorder.svelte';
+import { sync } from './sync.svelte';
 import { router } from './route.svelte';
 
 /** A code that's on its way, or already there. */
@@ -94,7 +95,7 @@ class Account {
     if (this.#channel) this.#channel.onmessage = () => void this.look();
     addEventListener('online', () => {
       this.#first(); // a question from before that may never get its answer
-      void this.check();
+      void this.check().then(() => sync.now());
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
@@ -154,6 +155,7 @@ class Account {
     // What someone else had open is no place to start.
     if (this.closed === 'ended' && this.#before !== id) router.refine('#/');
     await this.arriving();
+    await sync.start(id, () => this.check());
     await this.#show('in');
     if (problem) notice.show(problem);
     else if (this.closed === 'moved') notice.show('Your earlier lessons are in your library now.');
@@ -299,6 +301,7 @@ class Account {
 
   /** Makes the earlier work this account's, once and for all. */
   async take() {
+    if (this.place === 'in') sync.stop();
     await change((device) => void (device.first ??= this.#id));
     await this.#changed();
   }
@@ -315,6 +318,7 @@ class Account {
 
   /** Works without a connection. The server hears of it as soon as there is one. */
   async signOut() {
+    sync.stop();
     const id = this.#id!;
     await change((device) => {
       if (device.account !== id) return;
@@ -338,6 +342,7 @@ class Account {
       if (account === this.#id) return void (this.closing = null);
       this.#channel?.postMessage('changed');
     }
+    sync.stop();
     this.place = 'closing';
     await tick(); // screens hand over what's typed as they go
     await recorder.stop().catch(() => {});

@@ -1,6 +1,7 @@
 # Working on Glean
 
 - Delegate only user-facing frontend work to Claude Opus 5.6. This includes visual design, UI components, interactions and their browser checks. Never substitute Sonnet. If Opus is unavailable, flag the blocker and continue independent work.
+- Give user-facing copywriting and editing to an Astra subagent. Keep UI design, layout and interaction changes with Opus.
 - Handle all non-user-facing work yourself as Codex or with an Astra subagent. This includes backend services, authentication and storage internals, backups, migrations, data integrity, infrastructure, CI, and every ML task. Never assign model training, inference, embeddings, labeling or evaluation to Opus. Split mixed work at a typed interface.
 - Supply any needed media files and their attribution to the frontend designer. Keep real learner material, session recordings, identities and raw meeting notes out of the repository, logs and fixtures.
 - Preserve the three flexible learning stages and a shared, project-scoped library. A spelling correction or a practice attempt must preserve the original example. Keep learner answers distinct from checked language evidence.

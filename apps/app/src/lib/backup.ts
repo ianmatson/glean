@@ -171,6 +171,12 @@ async function check(body: Raw, files: Record<string, Uint8Array>): Promise<Back
     if ((await sha256(entry.data as Uint8Array<ArrayBuffer>)) !== entry.sha256) throw bad('a picture or recording has changed');
     media.set(entry.id, entry);
   }
+  return { ...checkRows(body, media), media };
+}
+
+/** The library graph is identical in an archive and in a sync revision. File
+ * hashes are checked separately, before either source becomes visible. */
+export function checkRows(body: Raw, media: ReadonlyMap<string, { type: string }>): Rows {
   // Each file belongs to one picture or recording; deleting one must not break another.
   const claimed = new Set<string>();
   const refer = (value: unknown, allowed: RegExp): MediaRef => {
@@ -227,7 +233,7 @@ async function check(body: Raw, files: Record<string, Uint8Array>): Promise<Back
   if (lessons.some(({ id: lessonId, table }) => new Set(table).size !== table.length || table.some((entry) => homes.get(entry) !== lessonId))) throw bad('table');
   if (items.some((item) => item.mainClipId && owners.get(item.mainClipId) !== item.id)) throw bad('chosen recording');
   if ([...media.keys()].some((key) => !claimed.has(key))) throw bad('unused media');
-  return { languages, lessons, items, clips, media };
+  return { languages, lessons, items, clips };
 }
 
 export async function readBackup(bytes: Uint8Array): Promise<Backup> {

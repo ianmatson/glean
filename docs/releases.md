@@ -11,13 +11,13 @@ The [Glean workflow](../.github/workflows/glean.yml) runs on pull requests to `m
 3. The [release script](../infra/release.mjs) stages both new versions before changing traffic. It expects a single live version of each Worker. It publishes the app first, checks the public HTTPS responses, then publishes and checks the marketing site. The run summary records the previous and staged version IDs.
 4. The [live checks](../infra/smoke.mjs) compare deployed files with the tested bytes, check API routing and look up an unknown session to verify that the deployed Worker can read the account schema. They never create an account or send a real code. Temporary propagation delays are retried. On failure the script attempts to restore the previous versions in reverse order, skipping any Worker another deployment has already changed.
 
-Both browser jobs also run the [offline restart test](../apps/app/tests/offline-worker.mjs). A local proxy drops connections to the compiled Worker, including requests from the service worker. A fresh browser process must open the saved lesson, record, play audio and export a backup while the connection is down. Signing out offline must lock the library immediately and revoke the session on reconnect before another learner signs in.
+Both browser jobs run the [two-profile sync test](../apps/app/tests/sync-worker.mjs) against disposable D1 and R2 storage. The test compares the SHA-256 of a multi-block audio fixture and verifies an offline edit in the other profile. Both jobs also run the [offline restart test](../apps/app/tests/offline-worker.mjs). A local proxy drops connections to the compiled Worker, including requests from the service worker. A fresh browser process must open the saved lesson, record, play audio and export a backup while the connection is down. Signing out offline must lock the library immediately and revoke the session on reconnect before another learner signs in.
 
 To check a release locally, use the exact commit and run `npm ci`, `npm run verify`, then `npm run smoke`. The last command reads the public sites. A local build of a different commit may differ from production.
 
 ## Account service
 
-Only the app Worker binds to the `glean-accounts` D1 database, the sender `signin@glean.ianm.app` and the sign-in rate limiter. The [local](../apps/api/wrangler.jsonc) and [production](../infra/app.jsonc) manifests describe the same bindings. Local development emulates all three. Keep remote binding flags off in local and test configurations.
+Only the app Worker binds to the `glean-accounts` D1 database, the sender `signin@glean.ianm.app` the private `glean-private-library` R2 bucket and rate limiters for sign-in and sync. The [local](../apps/api/wrangler.jsonc) and [production](../infra/app.jsonc) manifests describe the same bindings. Local development emulates all bindings. Keep remote binding flags off in local and test configurations.
 
 The sending subdomain is `glean.ianm.app`. Check its status and DNS records through a local Wrangler login if delivery fails. [Email Sending](https://developers.cloudflare.com/email-service/platform/pricing/) must allow arbitrary recipients. Check the account’s [sending limits](https://developers.cloudflare.com/api/email-sending/limits/methods/get/) before raising the pilot cap in [accounts.ts](../apps/api/src/accounts.ts).
 
@@ -34,6 +34,19 @@ npx wrangler d1 migrations apply glean-accounts --remote -c infra/app.jsonc
 ```
 
 Rolling back a Worker leaves D1 and local libraries intact. The pre-account app opens the original `glean` database without checking ownership. It cannot open the new account-specific libraries. For a sign-in outage, prefer a fix that preserves the account boundary. Before any manual rollback to that older version, account for who has access to shared devices. Never clear a learner’s browser data as a recovery step. A real inbox delivery check requires a recipient who requested a code.
+
+## Private media
+
+Provision the Standard R2 bucket before the first sync release. Only the app Worker needs this binding. Keep the public development URL off and the custom domain list empty. The migration `0002_sync.sql` adds the revision, receipt and block tables to the existing database.
+
+```sh
+npx wrangler r2 bucket dev-url get glean-private-library
+npx wrangler r2 bucket domain list glean-private-library
+```
+
+Production smoke checks require a signed-out sync request to return 401 with no caching. Never put a real session or recording in CI. Inspect aggregate Workers, D1 and [R2 usage](https://developers.cloudflare.com/r2/pricing/) in the account dashboard. The included R2 allowance is shared across projects.
+
+Keep D1 and R2 together during recovery. A D1 restore alone cannot restore deleted R2 objects. Reverting a Worker leaves existing media in place. Do not delete an account by hand. The database cascades its references, which would strand the private R2 objects. Any future erasure workflow must prevent new writes, remove the account’s objects before discarding their keys and account for disconnected devices.
 
 ## Sample recordings
 

@@ -94,6 +94,32 @@ describe('library', () => {
     expect(await here.readAll('blobs')).toHaveLength(1);
   });
 
+  it('protects a remotely edited lesson and its files from a stale undo and trash collection', async () => {
+    const { lesson } = await lessonWith(here);
+    const saved = await here.readRows();
+    const undo = await here.library.deleteLesson(lesson);
+    await here.library.applyCloud(() => here.commit([
+      { store: 'lessons', put: { ...saved.lessons[0]!, title: 'Edited elsewhere' } },
+      ...saved.items.map(put => ({ store: 'items' as const, put })),
+      ...saved.clips.map(put => ({ store: 'clips' as const, put })),
+    ]));
+    await expect(undo()).rejects.toThrow(here.Changed);
+    await here.library.emptyTrash();
+    expect(here.library.lesson(lesson)?.title).toBe('Edited elsewhere');
+    expect(await here.readAll('blobs')).toHaveLength(3);
+  });
+
+  it('cannot reinsert a stale item while a different tab applies a deletion', async () => {
+    const { pot } = await lessonWith(here);
+    await expect(here.library.write(async () => {
+      const old = here.library.item(pot)!;
+      await here.commit([{ store: 'items', remove: pot }]);
+      return [{ store: 'items', put: { ...old, flagged: true } }];
+    })).rejects.toThrow(here.Changed);
+    await here.library.answer(pot, true);
+    expect(await here.readOne('items', pot)).toBeUndefined();
+  });
+
   it('checks exact wording only, and an edit takes the check back', async () => {
     const { cup } = await lessonWith(here);
     const { isChecked } = await import('../../src/lib/types');

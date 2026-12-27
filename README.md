@@ -10,7 +10,13 @@ Open Glean with the same device, browser and profile you used for your lessons. 
 
 If Glean finds work from before accounts, it shows a count and date. Check the address before choosing **Yes, add to my account**. Only one account can claim that library. **Leave for now** preserves it for later in **Settings → Earlier work**. Your lessons stay in the browser either way.
 
-On another device, sign in and restore a `.glean` backup in Settings. An email code alone cannot recover a library. Save a copy elsewhere before clearing browser storage. Use separate browser profiles if people share a device with sensitive recordings.
+## Sync between devices
+
+With permission from everyone recorded, choose **Settings → Turn on sync** on the device with your library. Wait for **Up to date**. Sign in with the same email on your other device and turn on sync there too. Leave the app open while it transfers the library. An unfinished recording stays on the device that made it. Finish or recover it first.
+
+Keep working offline. Glean catches up when it’s open and connected again. **Pause** stops transfers on this device and leaves existing copies in place. If two offline edits conflict, look for a second lesson labeled “(conflict copy)”. Compare the versions before deleting either one.
+
+**Deletions sync too.** Keep a separate `.glean` backup and verify it before clearing browser storage. You can restore one in Settings without enabling sync. Recordings may identify speakers. Cloud storage uses managed encryption and Glean operators can access the data. Use a trusted device and separate browser profiles on shared devices.
 
 ## Run locally
 
@@ -23,7 +29,7 @@ npm run dev
 
 Open [the learning app](http://localhost:5173) or [the marketing site](http://localhost:5174). The homepage has a public listening demo. Opening the app, including [the sample lesson](http://localhost:5173/#/sample), requires a verified email address.
 
-For local development, use a test address such as `learner@example.org`. Wrangler writes the simulated message to the local file shown after `Text:` in the API terminal. Enter the six-digit code in the browser that requested it. No email leaves the machine. The local database and mailbox need no Cloudflare login. Use `npm run dev` to start all three services together.
+For local development, use a test address such as `learner@example.org`. Wrangler writes the simulated message to the local file shown after `Text:` in the API terminal. Enter the six-digit code in the browser that requested it. No email leaves the machine. The local database, media bucket and mailbox need no Cloudflare login. Use `npm run dev` to start all three services together.
 
 | Workspace | Local command | Production hostname |
 | --- | --- | --- |
@@ -31,7 +37,7 @@ For local development, use a test address such as `learner@example.org`. Wrangle
 | [Marketing](apps/marketing) | `npm run dev:marketing` | `glean.ianm.app` |
 | [Hono API](apps/api) | `npm run dev:api` | `app.glean.ianm.app/api/*` |
 
-The two frontends build independently. During development and preview the app proxies `/api` to the local Worker on port 8787. In production that Worker serves both the app and the sign-in API. [Accounts and local libraries](docs/architecture.md#accounts-and-local-libraries) describes what leaves the device.
+The two frontends build independently. During development and preview the app proxies `/api` to the local Worker on port 8787. In production that Worker serves the app, sign-in and sync APIs. [Accounts and local libraries](docs/architecture.md#accounts-and-local-libraries) describes what leaves the device.
 
 ## Try a learning session
 
@@ -52,7 +58,7 @@ npm run offline
 
 Visit [the production preview](http://localhost:4173) and sign in while the local services are running. When the app is ready for offline use, stop the services, reload and replay a recording. Microphone access requires permission and a secure context such as localhost or HTTPS. Signing out locks the library. Signing back in requires a connection and access to the same mailbox.
 
-**Signing in does not back up or sync lessons.** Each account has its own library in this browser on this origin. The development and preview servers use different ports, so each has a separate library even when the browser shares a localhost cookie. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
+**Signing in alone leaves sync off on a new device.** Each account has its own library in this browser on this origin. The development and preview servers use different ports, so each has a separate library even when the browser shares a localhost cookie. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
 
 Recordings can identify a speaker. Imported audio can also contain metadata from the original recorder. Keep identifiable material out of the sample lesson, screenshots, bug reports and source control.
 
@@ -83,7 +89,7 @@ npm run test:e2e
 GLEAN_BROWSER=webkit npm run test:e2e -w @glean/marketing
 ```
 
-To test a complete loss of connectivity, run `npm run verify` first, then `npm run test:outage` for Chrome or `GLEAN_BROWSER=webkit npm run test:outage` for WebKit. This test cuts the connection to a local Worker and reopens a temporary browser profile while offline. It never uses your inbox or library.
+To test a complete loss of connectivity, run `npm run verify` first, then `npm run test:outage` for Chrome or `GLEAN_BROWSER=webkit npm run test:outage` for WebKit. These tests restart a temporary profile with the Worker unreachable, then exercise a multi-block transfer and an offline edit between independent browser databases. They never use your inbox or library.
 
 The microphone tests use a generated tone. Verify physical microphone input, audio interruptions and offline relaunch on the intended device before relying on it in the field.
 

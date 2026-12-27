@@ -627,6 +627,23 @@ describe('what was made in the meantime, once earlier work is taken on', () => {
     expect(pictures.map((file) => [...file.data].join()).toSorted()).toEqual(['3', '9,8,7']);
   });
 
+  it('retains the sync ancestor when claiming earlier work, without opting that work in', async () => {
+    await earlier();
+    const here = await apart();
+    await market(here);
+    await here.db.commit([
+      { store: 'meta', put: { id: 'cloud-device', value: 'device-a' } },
+      { store: 'meta', put: { id: 'cloud-base', value: 'old revision' } },
+      { store: 'meta', put: { id: 'cloud-enabled', value: true } },
+    ]);
+    await take(here);
+    const after = await reload(here);
+    expect(await after.db.current().metadata('cloud-')).toEqual([
+      { id: 'cloud-base', value: 'old revision' }, { id: 'cloud-device', value: 'device-a' },
+    ]);
+    expect(after.library.lessons).toHaveLength(2);
+  });
+
   it('does not combine distinct languages when a name is ambiguous in the two libraries', async () => {
     await earlier();
     const here = await apart();

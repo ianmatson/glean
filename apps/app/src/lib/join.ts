@@ -1,6 +1,6 @@
 import { deleteDB } from 'idb';
 import { gather, merge, sha256 } from './backup';
-import { find, type Store } from './db';
+import { current, find, type Store } from './db';
 import { tellingId, type Library } from './library.svelte';
 import { prefs, readPrefs } from './prefs.svelte';
 import { bringDraft, draftsIn } from './recorder.svelte';
@@ -177,6 +177,13 @@ async function bring(name: string, library: Library, elsewhere: 'open' | 'closed
       const copy = copies.get(draft.lessonId);
       const target = copy ? { ...draft, lessonId: copy.lesson.id, itemId: draft.itemId && copy.itemId(draft.itemId) } : draft;
       await once(`draft:${draft.id}`, String(draft.parts), () => bringDraft(target, own));
+    }
+    // Only transfer the previous common ancestor after all of this
+    // account's rows are here. Enabling uploads for the newly claimed
+    // material is a separate choice, even if the old library was syncing.
+    if (!problems.size && elsewhere === 'closed' && !(await current().one('meta', 'cloud-device'))) {
+      const previous = (await own.metadata('cloud-')).filter(({ id }) => ['cloud-device', 'cloud-base', 'cloud-pending'].includes(id));
+      await current().commit(previous.map(put => ({ store: 'meta', put })), true);
     }
   } finally {
     await own.close();

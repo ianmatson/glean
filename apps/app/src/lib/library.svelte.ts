@@ -1,4 +1,4 @@
-import { commit, libraryName, readAll, readOne, readRows, type Change, type Stores } from './db';
+import { Changed, current, libraryName, readOne, readRows, type Change, type Stores } from './db';
 import { releaseMedia } from './media';
 import { missingSample, SAMPLE_LESSON, SAMPLE_LESSONS } from './sample';
 import { linesOf } from './transcript';
@@ -55,6 +55,15 @@ export interface Progress {
 /** The whole library in memory, minus media bytes. IndexedDB is the source of truth. */
 export class Library {
   ready = $state(false);
+  changed = (_practice: boolean) => {};
+  #version = '';
+
+  /** Only the final local transaction competes with the editor for a turn. */
+  applyCloud = (save: () => Promise<void>) => this.#serial(async () => {
+    await save();
+    await this.#read();
+    this.#channel?.postMessage('received');
+  });
   languages = $state.raw<Language[]>([]);
   lessons = $state.raw<Lesson[]>([]);
   items = $state.raw<Item[]>([]);
@@ -73,7 +82,10 @@ export class Library {
   async load() {
     // Tabs with the same library open keep each other in step. No other one hears of it.
     this.#channel ??= typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`${libraryName()}-library`);
-    if (this.#channel) this.#channel.onmessage = () => void this.#serial(() => this.#read());
+    if (this.#channel) this.#channel.onmessage = (event) => void this.#serial(async () => {
+      await this.#read();
+      if (event.data !== 'received') this.changed(event.data === 'practice');
+    });
     await this.#serial(async () => {
       await this.#read();
       this.ready = true;
@@ -81,7 +93,9 @@ export class Library {
   }
 
   async #read() {
-    Object.assign(this, await readRows());
+    const { rows, version } = await current().snapshot();
+    Object.assign(this, rows);
+    this.#version = version;
   }
 
   /** One write at a time, so a change is always built on the one before it. */
@@ -96,11 +110,16 @@ export class Library {
     for (let last; last !== this.#queue; ) await (last = this.#queue);
   }
 
-  write(build: () => Change[] | Promise<Change[]>, lasting = false): Promise<void> {
+  write(build: () => Change[] | Promise<Change[]>, lasting = false, practice = false): Promise<void> {
     return this.#serial(async () => {
+      // A different tab may have pulled a deletion before its broadcast
+      // reaches us. Never restore stale rows over the newer transaction.
+      if (this.#version !== await current().version()) await this.#read();
       const changes = await build();
       if (!changes.length) return;
-      await commit(changes, lasting); // memory only changes once the disk has
+      const stamp = newId();
+      await current().commit(changes, lasting, this.#version, stamp);
+      this.#version = stamp;
       for (const name of LISTED) {
         const relevant = changes.filter((change) => change.store === name);
         if (!relevant.length) continue;
@@ -111,7 +130,8 @@ export class Library {
         }
         Object.assign(this, { [name]: [...rows.values()] });
       }
-      this.#channel?.postMessage('changed');
+      this.#channel?.postMessage(practice ? 'practice' : 'changed');
+      if (changes.some(c => c.store !== 'meta' && c.store !== 'blobs')) this.changed(practice);
     });
   }
 
@@ -396,7 +416,11 @@ export class Library {
 
   /** Counts a practice answer. It says nothing about whether the writing is right. */
   answer(id: string, right: boolean) {
-    return this.updateItem(id, (item) => (right ? { right: item.right + 1 } : { missed: item.missed + 1 }));
+    return this.write(() => {
+      const item = this.item(id);
+      const key = right ? 'right' : 'missed';
+      return item ? [{ store: 'items', put: { ...item, [key]: item[key] + 1, updatedAt: Date.now() } }] : [];
+    }, false, true);
   }
 
   // Routines
@@ -551,6 +575,7 @@ export class Library {
     return () =>
       this.write(async () => {
         if (!rows.length && !back) return [];
+        if (rows.some(c => 'put' in c && c.store !== 'meta' && c.store !== 'blobs' && this[c.store].some(r => r.id === c.put.id))) throw new Changed();
         if (!(await readOne('meta', trash))) throw new Error('That can’t be brought back any more.');
         return [...rows, ...(back?.() ?? []), { store: 'meta', remove: trash }];
       });
@@ -559,13 +584,23 @@ export class Library {
   /** Removes the media of anything deleted at least `age` ago. */
   emptyTrash(age = 0) {
     return this.#serial(async () => {
-      for (const { id, value } of await readAll('meta')) {
-        if (!id.startsWith('trash:')) continue;
+      const trash = await current().metadata('trash:');
+      if (!trash.length) return;
+      // A remote edit may have restored a previously discarded item. Its
+      // recording is in use again even if an older undo marker remains.
+      const version = await current().version();
+      const { lessons, items, clips } = await readRows();
+      const live = new Set([...lessons.flatMap(l => l.photos ?? []), ...items.map(i => i.image), ...clips.map(c => c.media)]
+        .flatMap(ref => ref?.kind === 'blob' ? [ref.id] : []));
+      const changes: Change[] = [];
+      for (const { id, value } of trash) {
         const { at, blobs } = JSON.parse(String(value)) as { at: number; blobs: string[] };
         if (Date.now() - at < age) continue;
-        await commit([...blobs.map((blob): Change => ({ store: 'blobs', remove: blob })), { store: 'meta', remove: id }]);
-        for (const blob of blobs) releaseMedia({ kind: 'blob', id: blob });
+        for (const blob of blobs) if (!live.has(blob)) changes.push({ store: 'blobs', remove: blob });
+        changes.push({ store: 'meta', remove: id });
       }
+      await current().commit(changes, false, version);
+      for (const change of changes) if (change.store === 'blobs' && 'remove' in change) releaseMedia({ kind: 'blob', id: change.remove });
     });
   }
 

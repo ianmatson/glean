@@ -7,7 +7,7 @@ Glean helps a learner prepare material, work with a speaker and practice private
 | Hostname | Build input | Responsibility |
 | --- | --- | --- |
 | `glean.ianm.app` | `apps/marketing/dist` | Public site with a link to the learning app |
-| `app.glean.ianm.app` | `apps/app/dist` and the compiled `apps/api/dist/index.js` | Email sign-in, account-specific local lessons, offline review and the same-origin API under `/api` |
+| `app.glean.ianm.app` | `apps/app/dist` and the compiled `apps/api/dist/index.js` | Email sign-in, account-scoped library sync, offline lessons and review and the same-origin API under `/api` |
 
 Each [Workers Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#certificates) has its own build and exact hostname. The nested app hostname receives its own certificate when connected. The marketing site has no API or lesson data bindings. An API request goes to Hono before any app navigation fallback.
 
@@ -24,7 +24,7 @@ Use the opaque account ID to select local storage. Keep identity separate from t
 
 For the pilot, codes last ten minutes and allow five guesses. Requesting a fresh code replaces the previous one. Sends are limited to one per minute and six per hour per address, with a total of 90 per rolling day for Glean. The Worker also applies a short per-IP limit at the edge. Code rows retain address and browser digests for throttling. New send requests prune rows older than a day and expired sessions. The sign-in cookie expires after 180 days. Sign back in when connected if the server session has expired.
 
-Local access assumes a trusted browser profile. Account selection and sign-out do not encrypt files on the device. Protect the device, browser profile, mailbox and exported backups accordingly. The server cannot recover lessons after browser storage is lost. There is no API that accepts recordings, lesson contents or practice results.
+Local access assumes a trusted browser profile. Account selection and sign-out do not encrypt files on the device. Protect the device, browser profile, mailbox and exported backups accordingly. On a new device, signing in does not start sync. Only explicitly synced records can be recovered from the account. Clearing browser data or losing the device can destroy any work that has yet to sync.
 
 ### Moving from the first release
 
@@ -44,6 +44,20 @@ Words, Routines and Stories use the same records. The learner picks a level when
 
 A `.glean` backup is a ZIP archive. Version 2 adds routine variants, transcripts and checked writing. The app also reads version 1 files. `library.json` holds the records and media references. The `media/` directory holds user pictures and audio, with SHA-256 checksums recorded in the manifest. Sample media refer to the bundled files by path. A full backup includes languages without lessons and personal practice history. Finish or recover recordings before exporting, since unfinished takes stay on the device. A backup carries no authorization to train a model or publish any material.
 
+## Cloud sync
+
+Sync is an account’s private replica of its library. Turn it on separately on each device. A delayed claim of a pre-account library requires enabling it again. The account ID selects both the browser library and the owner in D1. The [Worker](../apps/api/src/sync.ts) requires a valid same-origin session, checks the expected opaque account ID on each request and does not read the email address. No third-party script, public bucket or model receives the recording. This is managed cloud storage, **not end-to-end encryption**. The operator can associate an account with its data. Anyone who controls the sign-in mailbox can authorize a new device.
+
+The [sync engine](../apps/app/src/lib/sync-engine.ts) reads only committed languages, lessons, items, clips and their media. Browser preferences, sign-in state, trash, raw recording drafts and unfinished transfers stay local. The sample files ship with the app. Sync keeps the references and any learner edits.
+
+1. The browser saves edits in IndexedDB first. It batches changes while the app is open and checks on reconnect, when returning to the app, on demand and about once a minute while visible. A Web Lock serializes attempts in one browser. A local generation check prevents a late download from overwriting a newer edit. Local access and exports work during outages.
+2. Each account has a revision number in D1. A revision points to a gzip-compressed JSON manifest in private R2. Each saved revision sends a full manifest and its list of required content hashes. A clean poll reads just the head. Files are split at 4 MiB and deduplicated within an account by SHA-256. Changed text does not re-upload existing recordings. The Worker verifies uploads. The client verifies each download and validates the manifest against the backup schema.
+3. Each browser keeps the last common revision. When remote changes arrive, the [merge](../apps/app/src/lib/sync-merge.ts) matches stable IDs. It combines independent edits and adds practice deltas without converting them into speaker checks. Incompatible content edits keep both full lessons, with new IDs and repaired references for the remote copy. A deletion wins over unchanged data. An edited lesson survives concurrent deletion. Local layout or language naming wins if both devices change it.
+4. Downloads stage outside the visible library. The new rows and common ancestor change in one transaction after their bytes arrive. Uploads become visible only after a D1 batch checks the expected revision, required blocks and quota. A competing commit triggers another pass. A per-device write receipt and local pending snapshot reconcile lost responses without counting a practice answer twice. Retrying sends current work, including any subsequent deletion.
+5. Deletions propagate. An obsolete R2 object loses its readable D1 mapping before cleanup. Unpublished uploads expire after 24 hours and are collected on subsequent account activity. Random object keys keep old cleanup retries separate from re-uploads. Pausing or signing out preserves existing local and cloud copies. There is no version history or automatic backup.
+
+The pilot allows 5 GiB of committed objects per account, up to 24,000 media blocks, 256 MiB per file, a 32 MiB uncompressed manifest and 256 publishing browser IDs. D1 reservations cap staged plus live data at 5.5 GiB and 30,000 blocks. Large replacements near the limit can require a separate deletion pass. Preserve and check a backup before freeing space. See [release operations](releases.md) for deployment and cleanup.
+
 ## Design for later reuse
 
 Treat a project as a boundary for access and reuse. A language has a stable identity, with optional catalog references, private aliases and a working spelling. UI, study, helper and translation languages are independent choices. No fixed pivot language is required.
@@ -57,6 +71,6 @@ These are activities within one library. Track practice per learner. Persist the
 ## Later work
 
 - Package the shared app for mobile with Capacitor. Validate native recording interruptions, local files, SQLite and restore on an iPad before a field rollout.
-- Add project membership, reuse permissions and conflict-aware sync before remote lesson writes. Store revisions in D1 and original media in private R2. Check hashes and retry interrupted uploads without duplicating clips. Scope every operation to the authenticated account and project. Keep email addresses out of exported data and model inputs.
+- Add project membership and explicit reuse permissions before sharing or processing another person’s library. Account sync by itself grants neither permission.
 - Queue only permitted processing. A first experiment can find other occurrences of a marked sound in a different recording. Evaluate on held-out stories, keep outputs traceable and let the learner confirm matches.
 - Keep a portable collection of examples and reviewed translations for future tools. Full manuscript editing and bulk translation are outside the learning app.
