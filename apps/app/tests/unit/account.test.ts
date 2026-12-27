@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import type { Before } from '../../src/lib/before';
 
@@ -10,6 +10,7 @@ const CODE_LIFE = 600_000;
 class Server {
   session: typeof ANA | null = null;
   asked: string[] = [];
+  syncs: string[] = [];
   down: '' | 'offline' | 'error' | 'portal' = '';
   /** Nothing gets there or comes back, until whoever asked gives up. */
   stuck = false;
@@ -18,6 +19,17 @@ class Server {
   code = '123456';
 
   fetch = async (url: string, init: RequestInit = {}) => {
+    // A fresh browser checks for a cloud library on its own. Record those
+    // requests separately so the order of sign-in/out calls remains visible.
+    if (url.startsWith('/api/sync/')) {
+      const account = new Headers(init.headers).get('X-Glean-Account')!;
+      this.syncs.push(account);
+      if (this.down) throw new TypeError('Failed to fetch');
+      if (account !== this.session?.id) return new Response(null, { status: 403 });
+      return url === '/api/sync/head'
+        ? Response.json({ revision: 0, parts: [], receipt: null })
+        : new Response(null, { status: 503 }); // full transfers are tested in sync-recovery
+    }
     const what = url.replace('/api/auth/', '');
     const body = init.body ? (JSON.parse(String(init.body)) as Record<string, string>) : {};
     this.asked.push(what === 'logout' ? `logout ${body.accountId === ANA.id ? 'ana' : 'ben'}` : what);
@@ -88,7 +100,12 @@ async function load(stored = new Map<string, string>()) {
   const { prefs } = await import('../../src/lib/prefs.svelte');
   const { notice } = await import('../../src/lib/notice.svelte');
   const { recorder } = await import('../../src/lib/recorder.svelte');
-  return { account, library, db, device, prefs, notice, recorder, stored, channels };
+  const { sync } = await import('../../src/lib/sync.svelte');
+  onTestFinished(() => {
+    sync.stop();
+    channels.forEach((channel) => channel.close());
+  });
+  return { account, library, db, device, prefs, notice, recorder, stored, channels, sync };
 }
 type Tab = Awaited<ReturnType<typeof load>>;
 async function start(...tabs: Tab[]) {
@@ -276,6 +293,80 @@ describe('signing in', () => {
   });
 });
 
+describe('sync on a signed-in device', () => {
+  it('fetches the library on sign-in and again after reconnecting from an offline start', async () => {
+    const here = await tab();
+    expect(server.syncs).toEqual([]);
+    await signIn(here);
+    await vi.waitFor(() => expect(here.sync.status).toBe('synced'));
+    expect(server.syncs).toEqual([ANA.id]);
+    expect(await here.db.readOne('meta', 'cloud-enabled')).toMatchObject({ value: true });
+
+    // A restart while offline must keep the preference and wait for a connection.
+    vi.stubGlobal('navigator', { locks: navigator.locks, onLine: false });
+    server.down = 'offline';
+    const away = await tab();
+    expect(away.sync).toMatchObject({ enabled: true, status: 'offline' });
+    expect(server.syncs).toEqual([ANA.id]);
+    vi.stubGlobal('navigator', { locks: navigator.locks, onLine: true });
+    server.down = '';
+    online();
+    await vi.waitFor(() => expect(away.sync.status).toBe('synced'));
+    expect(server.syncs).toEqual([ANA.id, ANA.id]);
+  });
+
+  it('honors a pause across tabs and sign-ins without disabling another account', async () => {
+    const one = await tab();
+    await signIn(one);
+    const two = await tab();
+    expect(two.sync.enabled).toBe(true);
+    await one.sync.pause();
+    await vi.waitFor(() => expect(two.sync.enabled).toBe(false));
+    const requests = server.syncs.length;
+    await two.sync.now();
+    expect(server.syncs).toHaveLength(requests);
+    const ben = await leave(one);
+    await signIn(ben, BEN);
+    await vi.waitFor(() => expect(ben.sync.status).toBe('synced'));
+    expect(server.syncs.at(-1)).toBe(BEN.id);
+    const again = await leave(ben);
+    await signIn(again);
+    expect(again.sync.enabled).toBe(false);
+    await again.sync.now();
+    expect(server.syncs.at(-1)).toBe(BEN.id);
+    await again.sync.enable();
+    await vi.waitFor(() => expect(again.sync.status).toBe('synced'));
+    expect(server.syncs.at(-1)).toBe(ANA.id);
+  });
+
+  it('honors a pause even if this tab missed the broadcast', async () => {
+    const here = await tab();
+    await signIn(here);
+    await vi.waitFor(() => expect(here.sync.status).toBe('synced'));
+    await here.db.commit([{ store: 'meta', put: { id: 'cloud-enabled', value: false } }]);
+    expect(here.sync.enabled).toBe(true);
+    await here.sync.now();
+    expect(here.sync.enabled).toBe(false);
+    expect(server.syncs).toEqual([ANA.id]);
+  });
+
+  it('never auto-enables a local library created before the default changed', async () => {
+    const here = await tab();
+    const store = new here.db.Store(here.db.libraryOf(ANA.id));
+    await store.commit([
+      { store: 'languages', put: { id: 'lang', name: 'Private', sample: false, createdAt: 1, updatedAt: 1 } },
+      { store: 'meta', remove: 'cloud-enabled' },
+    ]);
+    await store.close();
+    await signIn(here);
+    expect(here.sync.enabled).toBe(false);
+    expect(here.library.language('lang')?.name).toBe('Private');
+    await here.sync.now();
+    expect(server.syncs).toEqual([]);
+    expect(await here.db.readOne('meta', 'cloud-enabled')).toBeUndefined();
+  });
+});
+
 describe('signing out', () => {
   it('locks at once without a connection, and the server hears first when there is one', async () => {
     const here = await tab();
@@ -397,6 +488,7 @@ describe('signing out', () => {
     await signIn(next, BEN);
     await quiet();
     expect(busy.account.closing).toBe('other');
+    await vi.waitFor(() => expect(next.sync.status).toBe('synced'));
     const before = await contents(`glean-${BEN.id}`);
     server.held.session = Promise.resolve();
     await busy.account.check(); // the server says who is in now, which changes nothing here
@@ -448,6 +540,7 @@ describe('work from before accounts', () => {
     await here.account.take();
     expect(here.account.place).toBe('in');
     expect(here.library.lesson(lesson)?.title).toBe('Kitchen');
+    expect(here.sync.enabled).toBe(false);
     expect(await contents('glean')).toBe(before);
     expect(await names()).toEqual(['glean', 'glean-device']);
 
@@ -638,6 +731,7 @@ describe('what was made in the meantime, once earlier work is taken on', () => {
     ]);
     await take(here);
     const after = await reload(here);
+    expect(after.sync.enabled).toBe(false);
     expect(await after.db.current().metadata('cloud-')).toEqual([
       { id: 'cloud-base', value: 'old revision' }, { id: 'cloud-device', value: 'device-a' },
     ]);

@@ -679,12 +679,13 @@ test.describe('without JavaScript', () => {
     const yours = page.getByRole('region', { name: 'Where do my lessons go?' });
     for (const fact of [
       'Sign in with your email while you’re online. Glean saves lessons in your browser so you can record and practice offline.',
-      'To sync your library, including photos and recordings, sign in with the same email and turn on cloud sync on each device.',
+      'Sign in with the same email on your other devices. Glean syncs lessons, photos and recordings by default. You can pause sync in Settings.',
       'Deletions sync too. Save a backup in Settings and keep it somewhere private. Anyone with the file can open it.',
     ]) await expect(yours).toContainText(fact);
     // Everything that is served, with the descriptions and picture texts nobody sees on screen.
     const served = await (await request.get('/')).text();
     expect(served).toContain('Sign in with your email');
+    expect(served).not.toMatch(/turn on (cloud )?sync|sync is optional/i);
     expect(served).not.toMatch(/\bno (account|e-?mail|sign(ing)?[ -]?(in|up))|without (an account|signing in)|nothing is uploaded|passkey|\bguest\b/i);
   });
 });

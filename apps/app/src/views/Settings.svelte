@@ -65,7 +65,7 @@
   <h1 tabindex="-1">Settings</h1>
 
   <section aria-labelledby="sync">
-    <div class="about"><h2 id="sync">Sync</h2><p>Sign in with the same email and turn on sync on each device.</p></div>
+    <div class="about"><h2 id="sync">Sync</h2><p>Sign in with the same email on each device. You can pause sync here.</p></div>
     <div class="card"><Sync /></div>
   </section>
 
@@ -185,4 +185,6 @@
   @media (hover: hover) { li input:hover:not(:focus-visible) { background: var(--paper) !important; } }
   @media (max-width: 820px) { section { grid-template-columns: minmax(0, 1fr); } main { gap: 34px; } .card { padding: 20px 20px; } .list { padding-block: 10px; } }
   @media (max-width: 480px) { .row .btn { white-space: normal; } }
+  /* So whatever puts sync right is still on the first screen of the smallest phone. */
+  @media (max-width: 360px) { h1 { margin-bottom: -18px; } section { row-gap: 10px; } .about { gap: 2px; } .card { padding: 16px 18px; } }
 </style>

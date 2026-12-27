@@ -193,7 +193,7 @@
       <button class="btn small quiet other" onclick={() => history.back()}>Use a different email</button>
     </div>
   {/if}
-  {#snippet foot()}<p>Cloud sync is optional.</p><a href="https://glean.ianm.app/">About Glean</a>{/snippet}
+  {#snippet foot()}<p>New devices sync photos and recordings by default. You can pause sync in Settings.</p><a href="https://glean.ianm.app/">About Glean</a>{/snippet}
 </Front>
 
 <style>

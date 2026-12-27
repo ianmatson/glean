@@ -12,6 +12,63 @@ export const BEN: Person = { id: 'c2d94e10-8f35-4b6a-b1c7-5e0a7d3f9b24', email: 
 /** Where someone's library is kept in the browser. */
 export const storeOf = ({ id }: Person) => `glean-${id}`;
 
+/** What the server keeps for one account. */
+class Kept {
+  revision = 0;
+  parts: string[] = [];
+  /** The last thing each device wrote. */
+  receipts = new Map<string, string>();
+  blocks = new Map<string, Buffer>();
+}
+
+/**
+ * Where libraries sync to, by the rules of `apps/api`. A new one syncs without being asked, so every test has this.
+ * Two browsers can share it. What they do to each other's edits is tried on the real thing, in `sync-worker.mjs`.
+ */
+export class Cloud {
+  /** What it was asked for, in order. */
+  asked: string[] = [];
+  /** The status it answers with instead, while there's something wrong. */
+  refuses = 0;
+  /** Set, it keeps the next revision waiting until then. */
+  until: Promise<void> | undefined;
+  #kept = new Map<string, Kept>();
+
+  of({ id }: Person) {
+    if (!this.#kept.has(id)) this.#kept.set(id, new Kept());
+    return this.#kept.get(id)!;
+  }
+
+  async answer(route: Route, person: Person | null) {
+    const request = route.request();
+    const headers = request.headers();
+    const [what, hash = ''] = new URL(request.url()).pathname.split('/').slice(3);
+    this.asked.push(what!);
+    const say = (status: number, json: object) => route.fulfill({ status, json, headers: { 'Cache-Control': 'no-store' } });
+    if (this.refuses) return say(this.refuses, { error: 'refused' });
+    if (!person) return say(401, { error: 'signed_out' });
+    if (headers['x-glean-account'] !== person.id) return say(403, { error: 'forbidden' });
+    const kept = this.of(person);
+    const device = headers['x-glean-device'] ?? '';
+    if (what === 'head') return say(200, { revision: kept.revision, parts: kept.parts, receipt: kept.receipts.get(device) ?? null });
+    if (what === 'blocks' && request.method() === 'GET') {
+      const body = kept.blocks.get(hash);
+      return body ? route.fulfill({ body, contentType: 'application/octet-stream' }) : say(404, { error: 'not_found' });
+    }
+    if (what === 'blocks') {
+      kept.blocks.set(hash, request.postDataBuffer() ?? Buffer.alloc(0));
+      return route.fulfill({ status: 204 });
+    }
+    const { hashes, revision, write, parts } = request.postDataJSON() as { hashes: string[]; revision: number; write: string; parts: string[] };
+    if (what === 'missing') return say(200, { missing: hashes.filter((other) => !kept.blocks.has(other)) });
+    await this.until;
+    if (revision !== kept.revision) return say(409, { error: 'conflict' });
+    kept.parts = parts;
+    kept.receipts.set(device, write);
+    return say(200, { revision: ++kept.revision });
+  }
+}
+
 /**
  * The account server, as one browser sees it. It answers at the network and by
  * the rules of `apps/api`, so the app has no way in that a person wouldn't.
@@ -32,10 +89,10 @@ export class Accounts {
   #tries = 0;
 
   /** `person` is whoever this browser's cookie belongs to. */
-  private constructor(public person: Person | null) {}
+  private constructor(public person: Person | null, readonly cloud: Cloud) {}
 
-  static async in(context: BrowserContext, person: Person | null = ANA) {
-    const accounts = new Accounts(person);
+  static async in(context: BrowserContext, person: Person | null = ANA, cloud = new Cloud()) {
+    const accounts = new Accounts(person, cloud);
     const { setOffline } = context;
     context.setOffline = async (offline) => {
       accounts.#offline = offline; // Chrome asks a route even without a connection
@@ -43,7 +100,14 @@ export class Accounts {
     };
     // Someone may close a tab before the answer is there.
     await context.route('**/api/auth/*', (route) => accounts.#answer(route).catch(() => {}));
+    await context.route('**/api/sync/**', (route) => accounts.#sync(route).catch(() => {}));
     return accounts;
+  }
+
+  #sync(route: Route) {
+    if (this.#offline) return route.abort('internetdisconnected');
+    if (this.down) return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    return this.cloud.answer(route, this.person);
   }
 
   async #answer(route: Route) {

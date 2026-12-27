@@ -19,6 +19,7 @@
   import { prefs } from '../../lib/prefs.svelte';
   import { recorder } from '../../lib/recorder.svelte';
   import { lessonPath } from '../../lib/route.svelte';
+  import { sync } from '../../lib/sync.svelte';
 
   /** One thing after another, while the speaker is there. Every take is kept. */
   let { pool }: { pool: Pool } = $props();
@@ -93,6 +94,7 @@
         {#if card.note}<p class="soft" dir="auto">{card.note}</p>{/if}
         <Write said large bind:element value={item?.expression ?? ''} label="What they say" hint="optional" placeholder="As you hear it" onsave={write(card.id)} />
         {#if item}<Takes {item} on="raised" />{/if}
+        {#if sync.enabled && !done}<p class="soft small">Ask the speaker before saving their voice online.</p>{/if}
         {#if recorder.error}<p class="problem" role="alert">{recorder.error}</p>{/if}
       {/key}
     </Spread>

@@ -261,12 +261,12 @@ export function firstRelease() {
   return { name: 'first-release.glean', mimeType: 'application/zip', buffer: Buffer.from(zip) };
 }
 
-/** Leaves that library in the browser as the first release did, before there were accounts. */
-export async function usedBefore(page: Page) {
+/** Leaves that library in the browser as the first release did, before there were accounts. Under an account's own name, it's one from before new libraries synced by themselves. */
+export async function usedBefore(page: Page, name = 'glean') {
   const { rows, files } = firstLibrary();
   await page.goto('/licenses.txt'); // the same place, without opening Glean
-  await page.evaluate(async ([library, sounds]) => {
-    const open = indexedDB.open('glean', 1);
+  await page.evaluate(async ([name, library, sounds]) => {
+    const open = indexedDB.open(name, 1);
     open.onupgradeneeded = () => ['languages', 'lessons', 'items', 'clips', 'blobs', 'meta'].forEach((store) => open.result.createObjectStore(store, { keyPath: 'id' }));
     await new Promise((done) => (open.onsuccess = done));
     const change = open.result.transaction(open.result.objectStoreNames, 'readwrite');
@@ -274,5 +274,5 @@ export async function usedBefore(page: Page) {
     for (const [id, base64] of Object.entries(sounds)) change.objectStore('blobs').put({ id, type: 'audio/wav', data: Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0)).buffer });
     await new Promise((done) => (change.oncomplete = done));
     open.result.close();
-  }, [rows as Record<string, object[]>, Object.fromEntries(Object.entries(files).map(([id, data]) => [id, data.toString('base64')]))] as const);
+  }, [name, rows as Record<string, object[]>, Object.fromEntries(Object.entries(files).map(([id, data]) => [id, data.toString('base64')]))] as const);
 }

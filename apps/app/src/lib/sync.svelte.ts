@@ -1,4 +1,4 @@
-import { Changed, current, FIRST, libraryName } from './db';
+import { Changed, current, FIRST, libraryName, SYNC_ENABLED } from './db';
 import { read } from './device';
 import { library } from './library.svelte';
 import { recorder } from './recorder.svelte';
@@ -7,7 +7,6 @@ import { meta } from './sync-files';
 import { SyncError } from './sync-wire';
 
 export type SyncStatus = 'off' | 'pending' | 'syncing' | 'synced' | 'offline' | 'error' | 'full' | 'deviceFull' | 'signin';
-const ENABLED = 'cloud-enabled';
 const LAST = 'cloud-last';
 const CONFLICTS = 'cloud-conflicts';
 const MINUTE = 60_000;
@@ -66,7 +65,7 @@ class Sync {
   }
 
   async #refresh() {
-    const [enabled, last, conflicts] = await Promise.all([ENABLED, LAST, CONFLICTS].map(id => current().one('meta', id)));
+    const [enabled, last, conflicts] = await Promise.all([SYNC_ENABLED, LAST, CONFLICTS].map(id => current().one('meta', id)));
     const wasOn = this.enabled;
     this.enabled = enabled?.value === true;
     this.lastSync = Number(last?.value) || null;
@@ -91,10 +90,10 @@ class Sync {
     }
   }
 
-  enable = () => this.#set(meta(ENABLED, true));
+  enable = () => this.#set(meta(SYNC_ENABLED, true));
   pause = () => {
     this.#active?.abort();
-    return this.#set(meta(ENABLED, false));
+    return this.#set(meta(SYNC_ENABLED, false));
   };
   dismissConflicts = () => { void this.#set(meta(CONFLICTS, 0)); };
 
@@ -123,8 +122,10 @@ class Sync {
       await navigator.locks.request(libraryName() + '-sync', { signal }, async () => {
         const device = await read();
         const store = current();
-        if (device.account !== this.#id || (await store.one('meta', ENABLED))?.value !== true ||
-          (device.first === this.#id) !== (store.name === FIRST)) return;
+        if (device.account !== this.#id || (device.first === this.#id) !== (store.name === FIRST)) return;
+        // A suspended tab can miss the message about a pause. Recheck under
+        // the same lock as the transfer and stop scheduling polls here too.
+        if ((await store.one('meta', SYNC_ENABLED))?.value !== true) return this.#refresh();
         if (manual || this.status !== 'synced') this.status = 'syncing';
         // Never replace an actively edited row or a recording's destination.
         const ready = () => {

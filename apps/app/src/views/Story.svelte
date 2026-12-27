@@ -32,6 +32,7 @@
   import { recorder } from '../lib/recorder.svelte';
   import { lessonPath, router } from '../lib/route.svelte';
   import { openAsTelling } from '../lib/story';
+  import { sync } from '../lib/sync.svelte';
   import { plainText } from '../lib/transcript';
   import type { Lesson } from '../lib/types';
 
@@ -236,7 +237,7 @@
         <p>{recorder.phase === 'paused' ? 'Paused' : recorder.phase === 'saving' ? 'Saving…' : 'Recording…'}</p>
       {:else}
         <h2 id="making">{tellings.length ? 'Add another recording' : 'Record the story'}</h2>
-        <p>Ask the speaker’s permission before you record.</p>
+        <p>{sync.enabled ? 'Ask the speaker before you record or save their voice online.' : 'Ask the speaker’s permission before you record.'}</p>
         {#if recorder.error}<p class="problem" role="alert">{recorder.error}</p>{/if}
       {/if}
     </section>

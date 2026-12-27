@@ -19,6 +19,7 @@ const STORES: StoreName[] = ['languages', 'lessons', 'items', 'clips', 'blobs', 
 
 /** The library from before there were accounts. Whoever takes it on goes on using it right where it is. */
 export const FIRST = 'glean';
+export const SYNC_ENABLED = 'cloud-enabled';
 /** Everyone else has one of their own, named after an id that says nothing about them. */
 export const libraryOf = (account: string) => `glean-${account}`;
 
@@ -34,8 +35,14 @@ export class Store {
 
   #db() {
     this.#connection ??= openDB<Schema>(this.name, 1, {
-      upgrade(database) {
+      upgrade(database, oldVersion, _newVersion, tx) {
         for (const store of STORES) database.createObjectStore(store, { keyPath: 'id' });
+        // Seed the preference atomically, before any tab can write a lesson.
+        // A missing preference in an older library means it was local-only.
+        // The pre-account library stays local even after a delayed claim.
+        if (oldVersion === 0 && database.name !== FIRST) {
+          tx.objectStore('meta').add({ id: SYNC_ENABLED, value: true }).catch(() => {}); // open fails if the transaction aborts
+        }
       },
       // Another tab is running a newer version; let it upgrade.
       blocking: () => void this.close(),

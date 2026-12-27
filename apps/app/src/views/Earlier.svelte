@@ -26,7 +26,7 @@
     <button class="btn primary" aria-disabled={slow} onclick={() => decide(() => account.take())}>{slow ? 'One moment…' : 'Yes, add to my account'}</button>
     <button class="btn" aria-disabled={slow} onclick={() => decide(() => account.decline())}>Leave for now</button>
   </div>
-  <p class="soft small note">Only one account can claim this work. If you’re unsure, you can decide later in Settings. Nothing uploads unless you turn on sync after adding it.</p>
+  <p class="soft small note">Only one account can claim this work. If you’re unsure, you can decide later in Settings. This work won’t upload unless you add it and turn on sync.</p>
   {#snippet foot()}<p>{account.email ? `Signed in as ${account.email}` : 'You’re signed in.'}</p><button class="out" onclick={() => attempt(() => account.signOut())}>Sign out</button>{/snippet}
 </Front>
 

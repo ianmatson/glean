@@ -179,19 +179,18 @@ test(which + ' restarts offline, records, exports and locks the local library at
 
   // Export a second time after the real browser recording and photos have
   // crossed the network. A fresh profile has no access to the source files.
-  async function syncLibrary(tab) {
+  // Both libraries are new, so neither has to be asked to sync.
+  async function syncsByItself(tab) {
     await tab.goto('/#/settings');
-    await tab.getByRole('button', { name: 'Turn on sync', exact: true }).click();
-    await tab.getByRole('dialog').getByRole('button', { name: 'Turn on sync', exact: true }).click();
     await expect(tab.getByRole('status', { name: 'Sync', exact: true })).toHaveAttribute('data-state', 'synced', { timeout: 15_000 });
   }
-  await syncLibrary(page);
+  await syncsByItself(page);
   const second = await browser.launch(which === 'chromium' ? { channel: 'chrome' } : {});
   try {
     const fresh = await second.newContext({ baseURL: pair.origin, reducedMotion: 'reduce' });
     await fresh.addCookies(await context.cookies(pair.origin));
     const tab = await fresh.newPage();
-    await syncLibrary(tab);
+    await syncsByItself(tab);
     const exported = tab.waitForEvent('download');
     await tab.getByRole('button', { name: 'Save a backup file' }).click();
     assert.deepEqual(await checkExport(await (await exported).path(), first), offlineMedia);

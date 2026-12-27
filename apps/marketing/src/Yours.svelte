@@ -22,7 +22,7 @@
       </div>
       <div>
         <dt>Other devices</dt>
-        <dd>To sync your library, including photos and recordings, sign in with the same email and turn on cloud sync on each device.</dd>
+        <dd>Sign in with the same email on your other devices. Glean syncs lessons, photos and recordings by default. You can pause sync in Settings.</dd>
       </div>
       <div>
         <dt>Backups</dt>

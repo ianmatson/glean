@@ -10,7 +10,7 @@ const status = page => page.getByRole('status', { name: 'Sync', exact: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const synced = page => expect(status(page)).toHaveAttribute('data-state', 'synced', { timeout: 20_000 });
 
-test(which + ' syncs an existing library across two independent profiles, then catches up after an offline edit', { timeout: 90_000 }, async t => {
+test(which + ' syncs an older library once someone agrees and a new device by default, then catches up after an offline edit', { timeout: 90_000 }, async t => {
   const { url, call, code } = await isolatedApp(t);
   const browser = await (which === 'webkit' ? webkit.launch() : chromium.launch({ channel: 'chrome' }));
   t.after(() => browser.close());
@@ -22,34 +22,30 @@ test(which + ' syncs an existing library across two independent profiles, then c
   const session = verified.headers.getSetCookie().find(line => line.startsWith('glean-session=')).split(';')[0].split('=')[1];
   const problems = [];
   const writes = [];
-  async function open() {
+  const asked = [];
+  async function open(before) {
     const context = await browser.newContext({ baseURL: url.origin, reducedMotion: 'reduce', serviceWorkers: 'allow' });
     // Same authenticated account, no shared IndexedDB, service worker, or local storage.
     await context.addCookies([{ name: 'glean-session', value: session, url: url.origin, httpOnly: true, sameSite: 'Strict' }]);
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
     page.on('request', request => {
+      if (request.url().includes('/api/sync/')) asked.push(request.url());
       if (request.method() === 'PUT') writes.push(new URL(request.url()).pathname);
     });
     page.on('pageerror', error => problems.push(error.message));
     page.on('response', response => {
       if (response.url().includes('/api/sync/') && !response.ok()) problems.push(response.status() + ' on ' + response.request().method());
     });
+    await before?.(page);
     await page.goto('/#/settings');
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-    await expect(button(page, 'Turn on sync')).toBeVisible();
     return page;
   }
-  async function enable(page) {
-    await button(page, 'Turn on sync').click();
-    await button(page.getByRole('dialog'), 'Turn on sync').click();
-    await synced(page);
-  }
-  const phone = await open();
-  const laptop = await open();
+  // A library from before sync was the default has no preference of its own.
   // Synthetic legacy rows include a picture, a multi-block take and a draft.
   // Only the finished files should be available on the other device.
-  const digest = await phone.evaluate(async id => {
+  const seed = page => page.evaluate(async id => {
     const data = new Uint8Array(4 * 1024 * 1024 + 123).fill(17);
     data.set([18, 29, 105], data.length - 3);
     const canvas = document.createElement('canvas');
@@ -58,7 +54,8 @@ test(which + ' syncs an existing library across two independent profiles, then c
     const image = await (await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))).arrayBuffer();
     const stamp = { createdAt: 1, updatedAt: 1 };
     const db = await new Promise(resolve => {
-      const req = indexedDB.open('glean-' + id);
+      const req = indexedDB.open('glean-' + id, 1);
+      req.onupgradeneeded = () => ['languages', 'lessons', 'items', 'clips', 'blobs', 'meta'].forEach(name => req.result.createObjectStore(name, { keyPath: 'id' }));
       req.onsuccess = () => resolve(req.result);
     });
     const tx = db.transaction(['languages', 'lessons', 'items', 'clips', 'blobs'], 'readwrite');
@@ -74,11 +71,23 @@ test(which + ' syncs an existing library across two independent profiles, then c
     db.close();
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
   }, account.id);
+  let digest;
+  const phone = await open(async page => {
+    await page.goto('/licenses.txt'); // the same origin, without opening Glean
+    digest = await seed(page);
+  });
+  await expect(status(phone)).toHaveAttribute('data-state', 'off');
   await phone.reload();
   await expect(button(phone, 'Turn on sync')).toBeVisible();
-  assert.deepEqual(writes, [], 'no upload before consent');
-  await enable(phone);
-  await enable(laptop);
+  assert.deepEqual(asked, [], 'an older library asks for nothing before consent');
+  await button(phone, 'Turn on sync').click();
+  await button(phone.getByRole('dialog'), 'Turn on sync').click();
+  await synced(phone);
+  const uploaded = writes.length;
+  // Nothing to turn on here: signed in on a device that's new to Glean.
+  const laptop = await open();
+  await synced(laptop);
+  assert.equal(writes.length, uploaded, 'a new device downloads without uploading');
   const result = await laptop.evaluate(async id => {
     const db = await new Promise(resolve => {
       const req = indexedDB.open('glean-' + id);
