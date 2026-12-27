@@ -16,31 +16,41 @@ const SIDEWAYS = PHONES['a phone on its side'];
 
 const LESSON = '/#/lesson/sample-table';
 const at = (activity: string) => `${LESSON}/${activity}`;
-const SCREENS = ['/#/', LESSON, '/#/library', ...['record', 'review', 'quiz', 'compare', 'table'].map(at)];
+/** How many pictures each screen has, whatever the size of the window. */
+const SCREENS: Record<string, number> = {
+  '/#/': 7, [LESSON]: 6, '/#/library': 12, [at('record')]: 1, [at('review')]: 1, [at('quiz')]: 6, [at('compare')]: 6, [at('table')]: 2,
+};
 
 const controls = async (page: Page) => (await page.getByRole('group', { name: 'Controls' }).boundingBox())!;
 /** Whether everything on the stage shows at once. */
 const fits = (page: Page) => page.locator('main').evaluate((main) => main.scrollHeight <= main.clientHeight);
 
-/** How big each picture is, and where on the stage. A page that scrolls has no stage, and may still be finding room for those further down. */
+/**
+ * How big each picture is, and where on the stage. A page that scrolls has no stage, and may still be finding room for those further down.
+ * They come in any order and the same one can be there twice, so each goes by a number of its own, given once they're all in. One that's
+ * taken away and put back gets another.
+ */
 async function pictures(page: Page): Promise<Record<string, number[]>> {
-  const look = () => page.evaluate(() => {
+  const { pathname, hash } = new URL(page.url());
+  const count = SCREENS[pathname + hash]!;
+  const look = () => page.evaluate((count) => {
     const all = [...document.querySelectorAll('img')].filter((img) => img.checkVisibility());
-    if (!all.length || all.some((img) => !img.complete || !img.naturalWidth)) return null;
+    if (all.length !== count || all.some((img) => !img.complete || !img.naturalWidth)) return null;
+    const known = ((window as unknown as { known?: Map<Element, number> }).known ??= new Map());
     const stage = document.querySelector('[role="group"][aria-label="Controls"]');
-    return Object.fromEntries(all.map((img, i) => {
+    return Object.fromEntries(all.map((img) => {
+      if (!known.has(img)) known.set(img, known.size + 1);
       const { left, top, width, height } = img.getBoundingClientRect();
-      return [`${i} ${img.src}`, [width, height, ...(stage ? [left, top] : [])].map((side) => Math.round(side * 10) / 10)];
+      return [`${known.get(img)} ${img.src}`, [width, height, ...(stage ? [left, top] : [])].map((side) => Math.round(side * 10) / 10)];
     }));
-  });
+  }, count);
   let last: Awaited<ReturnType<typeof look>> = null;
-  // Once they're all in, and the same twice.
   await expect.poll(async () => {
     const now = await look();
     const same = !!now && JSON.stringify(now) === JSON.stringify(last);
     last = now;
     return same;
-  }, { intervals: [30, 30, 50, 100, 250] }).toBe(true);
+  }, { message: `all ${count} pictures in, and the same twice`, intervals: [30, 30, 50, 100, 250] }).toBe(true);
   return last!;
 }
 
@@ -68,16 +78,16 @@ test.describe('on a phone', () => {
   for (const [name, { width, showing, away }] of Object.entries(PHONES)) {
     for (const [how, first, then] of [['showing', showing, away], ['away', away, showing]] as const) {
       test(`pictures hold still on ${name} that opened with its browser’s bars ${how}`, async ({ page }) => {
-        for (const address of SCREENS) {
+        test.slow(true, 'It opens every screen afresh.');
+        for (const address of Object.keys(SCREENS)) {
           await open(page, address, width, first);
           const before = await pictures(page);
-          // A long page may have more to show by now, but what was there is as it was.
           await page.setViewportSize({ width, height: then });
-          expect(await pictures(page), address).toMatchObject(before);
+          expect(await pictures(page), address).toEqual(before);
           await page.setViewportSize({ width, height: first });
-          expect(await pictures(page), address).toMatchObject(before);
+          expect(await pictures(page), address).toEqual(before);
           await resize(page, width, then);
-          expect(await pictures(page), address).toMatchObject(before);
+          expect(await pictures(page), address).toEqual(before);
         }
       });
     }
