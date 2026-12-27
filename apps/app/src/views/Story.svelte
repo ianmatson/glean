@@ -15,6 +15,7 @@
   import LessonHead from '../components/LessonHead.svelte';
   import Photo from '../components/Photo.svelte';
   import RecordDisc from '../components/RecordDisc.svelte';
+  import SavedParts from '../components/SavedParts.svelte';
   import Scrubber from '../components/Scrubber.svelte';
   import Setting from '../components/Setting.svelte';
   import Speed from '../components/Speed.svelte';
@@ -235,6 +236,7 @@
       {#if recording}
         <h2 id="making" class="nums big" role="timer" aria-label="Recording, {clock(recorder.seconds)}">{clock(recorder.seconds)}</h2>
         <p>{recorder.phase === 'paused' ? 'Paused' : recorder.phase === 'saving' ? 'Saving…' : 'Recording…'}</p>
+        <SavedParts />
       {:else}
         <h2 id="making">{tellings.length ? 'Add another recording' : 'Record the story'}</h2>
         <p>{sync.enabled ? 'Ask the speaker before you record or save their voice online.' : 'Ask the speaker’s permission before you record.'}</p>
@@ -284,7 +286,8 @@
     <Dock>
       {#if making}
         <div class="left">{#if !recording}<ImportSound class="tool" onsound={bring} label="Import" />{/if}</div>
-        <RecordDisc target={{ lessonId: lesson.id, itemId: null }} timer={false} onkeep={made} />
+        <!-- Its first part may already be kept when a long take stops short. This stays open, to say so and carry on. -->
+        <RecordDisc target={{ lessonId: lesson.id, itemId: null }} prepare={async () => { adding = true; return { lessonId: lesson.id, itemId: null }; }} timer={false} onkeep={made} />
         <div class="right">
           {#if recording}
             {#if recorder.phase === 'paused'}<button class="tool" onclick={() => recorder.resume()}><Play />Carry on</button>

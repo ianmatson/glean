@@ -1,6 +1,8 @@
 <script lang="ts">
   import { CirclePause, Cloud, CloudCheck, CloudExclamationPoint, CloudOff, CloudSync, WifiOff } from '@lucide/svelte';
   import { SAYS, standing, type Standing } from '../lib/standing';
+  import { storageCopy } from '../lib/storage-copy';
+  import { sync } from '../lib/sync.svelte';
 
   /** Whether this device has what the others have, and the way to change that. It only says “Synced” when it is. */
   const GLYPHS: Record<Standing, typeof Cloud> = {
@@ -8,10 +10,12 @@
     error: CloudExclamationPoint, full: CloudExclamationPoint, deviceFull: CloudExclamationPoint, signin: CloudExclamationPoint,
   };
   const now = $derived(standing());
-  const Icon = $derived(GLYPHS[now]);
+  /** Running out of space only shows while nothing else needs saying. The words still say where sync stands. */
+  const warning = $derived(now === 'synced' || now === 'syncing' || now === 'pending' ? sync.usage?.warning : null);
+  const Icon = $derived(warning ? CloudExclamationPoint : GLYPHS[now]);
 </script>
 
-<a class={{ heed: Icon === CloudExclamationPoint }} href="#/settings" data-sync={now}><Icon /><span>{SAYS[now].short}</span><span class="hidden">. Sync settings</span></a>
+<a class={{ heed: Icon === CloudExclamationPoint }} href="#/settings" data-sync={now} data-storage={warning}><Icon /><span>{SAYS[now].short}</span><span class="hidden">{warning ? `. ${storageCopy[warning]} Sync settings` : '. Sync settings'}</span></a>
 
 <style>
   /* Only ink. Every color here already means something else. */

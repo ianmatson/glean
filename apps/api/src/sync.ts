@@ -1,11 +1,11 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { CLOUD_LIMIT, LIMIT_HEADER, USED_HEADER } from '../../app/src/lib/cloud-usage.ts'
 import { BLOCK, validHash } from '../../app/src/lib/library-format.ts'
 import { sessionOwner } from './accounts.ts'
 import { body, limited, sameOrigin, sessionToken, type Env } from './auth.ts'
 
 const MiB = 1024 * 1024
-const quota = 5 * 1024 * MiB
 const staging = 512 * MiB
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 type Bindings = Env['Bindings']
@@ -60,24 +60,34 @@ async function collect({ ACCOUNTS: db, LIBRARY }: Bindings, account: string) {
   `).bind(account, JSON.stringify(keys)).run()
 }
 
+// The cleanup index covers (account_id, expires). Subtract only pending or
+// retired bytes, so polling doesn't walk the live library. Read the value
+// alongside its revision, including inside the publication transaction.
+const committed = `reserved_bytes - COALESCE((
+  SELECT SUM(bytes) FROM sync_blocks WHERE account_id = ?1 AND expires IS NOT NULL
+), 0) AS used`
+
 sync.get('/head', async c => {
   const account = c.get('account')
   const device = c.req.header('X-Glean-Device')
   if (!device || !uuid.test(device)) return c.json({ error: 'invalid_device' }, 400)
-  return c.json(await syncHead(c.env, account, device))
+  const { used, ...head } = await syncHead(c.env, account, device)
+  c.header(USED_HEADER, String(used))
+  c.header(LIMIT_HEADER, String(CLOUD_LIMIT))
+  return c.json(head)
 })
 
 export async function syncHead(env: Bindings, account: string, device?: string) {
   const head = await env.ACCOUNTS.prepare(`
-    SELECT revision, parts, receipt,
+    SELECT revision, parts, receipt, ${committed},
       EXISTS(SELECT 1 FROM sync_blocks WHERE account_id = ?1 AND expires <= unixepoch()) AS cleanup
     FROM sync_heads LEFT JOIN sync_receipts
       ON sync_receipts.account_id = sync_heads.account_id AND device = ?2
     WHERE sync_heads.account_id = ?1
-  `).bind(account, device ?? null).first<{ revision: number; parts: string; receipt: string | null; cleanup: number }>()
-  if (!head) return { revision: 0, parts: [] as string[], receipt: null }
+  `).bind(account, device ?? null).first<{ revision: number; parts: string; receipt: string | null; cleanup: number; used: number }>()
+  if (!head) return { revision: 0, parts: [] as string[], receipt: null, used: 0 }
   if (head.cleanup) await collect(env, account).catch(() => {})
-  return { revision: head.revision, parts: JSON.parse(head.parts) as string[], receipt: head.receipt }
+  return { revision: head.revision, parts: JSON.parse(head.parts) as string[], receipt: head.receipt, used: head.used }
 }
 
 sync.post('/missing', limit(48 * 1024), async c => {
@@ -144,7 +154,7 @@ export async function putBlock(env: Bindings, account: string, bytes: ArrayBuffe
       WHERE account_id = ?2 AND reserved_bytes + ?4 <= ?5 AND block_count < 30000
         AND NOT EXISTS (SELECT 1 FROM sync_blocks WHERE account_id = ?2 AND hash = ?3 AND phase = 'ready')
       RETURNING object_key
-    `).bind(key, account, digest, bytes.byteLength, quota + staging),
+    `).bind(key, account, digest, bytes.byteLength, CLOUD_LIMIT + staging),
   ])
   if (existing!.results.length) return { digest }
   if (!reserved!.results.length) return { error: 'storage_full' } as const
@@ -174,7 +184,9 @@ sync.post('/commit', limit(2 * MiB), async c => {
   }
   const result = await commitBlocks(c.env, c.get('account'), revision, parts, media, { device, write })
   if ('error' in result) return c.json(result, result.error === 'storage_full' ? 507 : 409)
-  return c.json(result)
+  c.header(USED_HEADER, String(result.used))
+  c.header(LIMIT_HEADER, String(CLOUD_LIMIT))
+  return c.json({ revision: result.revision })
 })
 
 // Agent publications are peers of a browser sync. Only a browser needs a
@@ -188,7 +200,7 @@ export async function commitBlocks(env: Bindings, account: string, revision: num
   // empty on success. Clearing it in the same batch also clears the guard
   // that authorizes every write below. Only changed blocks are updated.
   const accepted = "SELECT pending FROM sync_heads WHERE account_id = ?1 AND pending <> '[]'"
-  const result = await db.batch<{ full: number; revision: number }>([
+  const result = await db.batch<{ full: number; revision: number; used: number }>([
     db.prepare(`
       UPDATE sync_heads SET pending = (
         SELECT CASE
@@ -205,7 +217,7 @@ export async function commitBlocks(env: Bindings, account: string, revision: num
           AND expires_at > unixepoch() AND lease_until <= unixepoch()
       ))
       RETURNING pending = '[]' AS full
-    `).bind(account, revision, JSON.stringify(required), required.length, quota, receipt?.device ?? null, draftId ?? null),
+    `).bind(account, revision, JSON.stringify(required), required.length, CLOUD_LIMIT, receipt?.device ?? null, draftId ?? null),
     db.prepare(`
       UPDATE sync_blocks SET expires = NULL WHERE account_id = ?1 AND phase = 'ready' AND expires IS NOT NULL
         AND hash IN (SELECT value FROM json_each((${accepted})))
@@ -228,7 +240,7 @@ export async function commitBlocks(env: Bindings, account: string, revision: num
     `).bind(account, draftId)] : []),
     db.prepare(`
       UPDATE sync_heads SET revision = revision + 1, parts = ?2, pending = NULL
-      WHERE account_id = ?1 AND pending <> '[]' RETURNING revision
+      WHERE account_id = ?1 AND pending <> '[]' RETURNING revision, ${committed}
     `).bind(account, JSON.stringify(parts)),
     db.prepare("UPDATE sync_heads SET pending = NULL WHERE account_id = ? AND pending = '[]'").bind(account),
   ])
@@ -237,5 +249,5 @@ export async function commitBlocks(env: Bindings, account: string, revision: num
   if (proposal!.results[0]?.full) return { error: 'storage_full' } as const
   if (!saved.results.length) return { error: 'conflict' } as const
   if (retired!.meta.changes) await collect(env, account).catch(() => {})
-  return { revision: saved.results[0]!.revision }
+  return { revision: saved.results[0]!.revision, used: saved.results[0]!.used }
 }

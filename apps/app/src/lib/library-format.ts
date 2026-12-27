@@ -1,5 +1,6 @@
 // The same wire format is read by offline restores, browser sync and the
 // Worker. Keep this module independent of IndexedDB and the UI runtime.
+import { CLOUD_LIMIT } from './cloud-usage.ts';
 import { HISTORY, mergeAttempts } from './recall-history.ts';
 import { LEVELS, type Attempt, type Checked, type Clip, type Item, type Language, type Lesson, type Line, type MediaRef, type Origin, type Pass } from './types.ts';
 
@@ -214,7 +215,7 @@ export function checked(input: Manifest): Manifest {
     size += bytes;
     return { id, type, size: bytes, hashes };
   }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  if (size > 5 * 1024 ** 3 || files.reduce((sum, file) => sum + file.hashes.length, 0) > 24_000) throw new SyncError(413);
+  if (size > CLOUD_LIMIT || files.reduce((sum, file) => sum + file.hashes.length, 0) > 24_000) throw new SyncError(413);
   const media = new Map(files.map(file => [file.id, file]));
   if (media.size !== files.length) throw new Error('Repeated file');
   return { version: 1, rows: checkRows(input.rows, media), files };

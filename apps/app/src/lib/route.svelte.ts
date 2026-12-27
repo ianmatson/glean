@@ -58,6 +58,9 @@ let pressed: Element | null = null;
 /** Enough pictures to follow by eye. More would only slow the change down. */
 const MOVING = 9;
 
+/** How long a screen may hold on for its pictures, in milliseconds. Short enough not to be felt after a tap. */
+const PATIENCE = 120;
+
 /** Names the pictures in view, so those on both screens travel from one to the other. */
 function carry(from?: ReadonlySet<string>) {
   const named = new Map<string, HTMLElement>();
@@ -75,7 +78,19 @@ function carry(from?: ReadonlySet<string>) {
     // It's already arriving, so it needn't make an entrance as well.
     for (let node: Element | null = from ? element : null; node; node = node.parentElement) node.getAnimations().forEach((animation) => animation instanceof CSSAnimation && animation.finish());
   }
-  return { names: new Set(named.keys()), clear: () => named.forEach((element) => (element.style.viewTransitionName = '')) };
+  return { names: new Set(named.keys()), elements: [...named.values()], clear: () => named.forEach((element) => (element.style.viewTransitionName = '')) };
+}
+
+/** A blank in place of a picture would fade over the one that's travelling and turn it pale. What isn't here in time doesn't travel. */
+async function filled(elements: HTMLElement[]) {
+  const end = performance.now() + PATIENCE;
+  const blank = (element: HTMLElement) => !!element.querySelector('[data-loading]') || [...element.querySelectorAll('img')].some((image) => !image.complete);
+  while (elements.some(blank) && performance.now() < end) await new Promise((resolve) => setTimeout(resolve, 8));
+  for (const element of elements) {
+    if (blank(element)) element.style.viewTransitionName = '';
+    // It came in on the way, so it needn't fade in as well.
+    else for (const image of element.querySelectorAll('img')) image.getAnimations().forEach((animation) => animation instanceof CSSAnimation && animation.finish());
+  }
 }
 
 /** Draws a new screen at once, from its top or where it was left, and tells a screen reader what it is. */
@@ -184,6 +199,7 @@ class Router {
       moving.clear();
       await update();
       moving = carry(moving.names);
+      await filled(moving.elements);
     });
     transition.ready.catch(() => {});
     void transition.finished.catch(() => {}).then(() => moving.clear());

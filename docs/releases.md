@@ -54,7 +54,7 @@ npx wrangler r2 bucket domain list glean-private-library
 
 Production smoke checks require a signed-out sync request to return 401 with no caching. Never put a real session or recording in CI. Inspect aggregate Workers, D1 and [R2 usage](https://developers.cloudflare.com/r2/pricing/) in the account dashboard. The included R2 allowance is shared across projects.
 
-Keep D1 and R2 together during recovery. A D1 restore alone cannot restore deleted R2 objects. Reverting a Worker leaves existing media in place. Do not delete an account by hand. The database cascades its references, which would strand the private R2 objects. Any future erasure workflow must prevent new writes, remove the account’s objects before discarding their keys and account for disconnected devices.
+Keep D1 and R2 together during recovery. A D1 restore alone cannot restore deleted R2 objects. Reverting a Worker leaves existing media in place. Do not delete an account by hand. The database cascades its references, which would strand the private R2 objects. Any future erasure workflow must prevent new writes, remove the account’s sync objects and any generated files under `ml/v1/<account ID>/` before discarding their keys and account for disconnected devices.
 
 ### Estimating pilot costs
 

@@ -4,6 +4,7 @@
   import { attempt } from '../lib/notice.svelte';
   import { SAYS, standing, when } from '../lib/standing';
   import { sync } from '../lib/sync.svelte';
+  import CloudStorage from './CloudStorage.svelte';
   import SyncSheet from './SyncSheet.svelte';
 
   /** Whether this device keeps the same library as the others, and what to do if it can't. */
@@ -45,6 +46,8 @@
   <button bind:this={button} class={['btn', now === 'off' ? 'primary' : 'on-raised']} aria-disabled={now === 'syncing'} onclick={go}>{now === 'off' ? 'Turn on sync' : now === 'paused' ? 'Resume sync' : now === 'signin' ? 'Sign in' : stuck ? 'Try again' : 'Sync now'}</button>
   {#if sync.enabled}<button class="btn quiet" onclick={pause}>Pause</button><button class="btn quiet" onclick={() => (reading = true)}>How sync works</button>{/if}
 </div>
+
+<CloudStorage />
 
 {#if reading}<SyncSheet onclose={() => (reading = false)} />{/if}
 

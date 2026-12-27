@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Changed, Store } from '../../src/lib/db';
 import { synchronize } from '../../src/lib/sync-engine';
+import type { CloudUsage } from '../../src/lib/cloud-usage';
 import type { Item } from '../../src/lib/types';
 
 const ACCOUNT = '83f28926-3abf-48da-a3f1-1fee8e432dc6';
@@ -106,6 +107,44 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('cloud sync recovery', () => {
+  it('shows the more restrictive committed byte total and never counts unconfirmed uploads', async () => {
+    const usedBytes = 1024;
+    const limitBytes = 5 * 1024 ** 3;
+    const seen: (CloudUsage | null)[] = [];
+    const observe = (store: Store) => synchronize(store, ACCOUNT, new AbortController().signal,
+      () => {}, undefined, undefined, async value => { seen.push(value); });
+    // Duplicate audio counts once in physical storage but twice in the manifest.
+    const data = new Uint8Array(8192);
+    await seed(phone, data);
+    await phone.commit([
+      { store: 'clips', put: { ...stamp, id: 'second', itemId: 'cup', media: { kind: 'blob', id: 'copy' }, source: 'imported', seconds: 1 } },
+      { store: 'blobs', put: { id: 'copy', type: 'audio/mp4', data: data.buffer } },
+    ]);
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const response = await cloud.fetch(url, init);
+      if (response.ok && ['/api/sync/head', '/api/sync/commit'].includes(url)) {
+        response.headers.set('X-Glean-Used-Bytes', String(cloud.revision ? usedBytes + data.length : 0));
+        response.headers.set('X-Glean-Limit-Bytes', String(limitBytes));
+      }
+      return response;
+    });
+
+    cloud.dropReply = true;
+    await expect(observe(phone)).rejects.toThrow();
+    expect(seen).toEqual([{ usedBytes: 0, limitBytes, warning: null }]);
+    cloud.dropReply = false;
+    const duplicated = { usedBytes: 2 * data.length, limitBytes, warning: null };
+    await observe(phone);
+    expect(seen.at(-1)).toEqual(duplicated);
+    await observe(laptop);
+    expect(seen.at(-1)).toEqual(duplicated);
+    await observe(laptop);
+    expect(seen.at(-1)).toEqual(duplicated);
+    await laptop.commit([{ store: 'clips', remove: 'second' }, { store: 'blobs', remove: 'copy' }]);
+    await observe(laptop);
+    expect(seen.at(-1)).toEqual({ usedBytes: usedBytes + data.length, limitBytes, warning: null });
+  });
+
   it('reuses completed audio blocks across restarts in both directions', async () => {
     const recording = new Uint8Array(BLOCK + sound.length).fill(23);
     recording.set(sound, BLOCK);

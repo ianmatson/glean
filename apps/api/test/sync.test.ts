@@ -89,6 +89,35 @@ test('rejects malformed commits and throttles before attempting storage', async 
   assert.equal(await state(), null)
 })
 
+test('the usage headers track only committed blocks of this account across retries, replacement and cleanup', async () => {
+  async function check(route: string, used: number, data?: unknown, overrides?: Partial<Env['Bindings']>) {
+    const response = await call(route, data, overrides)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('X-Glean-Used-Bytes'), String(used))
+    assert.equal(response.headers.get('X-Glean-Limit-Bytes'), String(5 * 1024 ** 3))
+  }
+  await check('head', 0)
+  const other = Buffer.from('replacement')
+  const hash = createHash('sha256').update(other).digest('hex')
+  await call(block, fixture)
+  await call('blocks/' + hash, other)
+  await check('head', 0) // Staged, including a part that will not be published yet.
+  await check('commit', fixture.length, { ...save(), media: [digest, digest] })
+  await check('head', fixture.length)
+  const failedDelete = { async delete() { throw new Error('temporary') } } as unknown as Env['Bindings']['LIBRARY']
+  await check('commit', other.length, { ...save(), revision: 1, parts: [hash] }, { LIBRARY: failedDelete })
+  assert.equal((await state())?.reserved_bytes, fixture.length + other.length)
+  await check('head', other.length)
+
+  const second = await signIn(env.ACCOUNTS, randomUUID() + '@example.org', undefined)
+  account = second.account.id
+  token = second.token
+  await check('head', 0)
+  await call(block, fixture)
+  await check('commit', fixture.length, save())
+  await check('head', fixture.length)
+})
+
 test('two in-flight uploads of the same bytes leave one readable object, even after a retry', async () => {
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
@@ -178,8 +207,12 @@ test('staging and live quotas are independent and failed commits cannot change t
   const tooBig = Buffer.alloc(size)
   assert.equal((await call('blocks/' + createHash('sha256').update(tooBig).digest('hex'), tooBig)).status, 507)
   assert.equal((await call(block, fixture)).status, 204)
+  const before = await call('head')
+  assert.equal(before.headers.get('X-Glean-Used-Bytes'), String(fixture.length))
   candidate.media.pop()
-  assert.equal((await call('commit', candidate)).status, 200)
+  const saved = await call('commit', candidate)
+  assert.equal(saved.status, 200)
+  assert.equal(saved.headers.get('X-Glean-Used-Bytes'), String(fixture.length + 1279 * size))
 })
 
 test('maximum-size inventory fits D1 and saving again touches no unchanged block', async () => {

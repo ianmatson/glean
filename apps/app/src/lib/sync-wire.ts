@@ -1,3 +1,4 @@
+import { LIMIT_HEADER, USED_HEADER, usage, type CloudUsage } from './cloud-usage';
 import { BLOCK, sha256, SyncError, validHash } from './library-format';
 export { BLOCK, SyncError, validHash } from './library-format';
 
@@ -5,6 +6,16 @@ export interface Head {
   revision: number;
   parts: string[];
   receipt: string | null;
+  storage: CloudUsage | null;
+}
+
+// An older Worker may not send these. Bad or absent telemetry must not
+// prevent a recording from reaching the library, or show a false zero.
+function storage({ headers }: Response) {
+  const used = headers.get(USED_HEADER);
+  const limit = headers.get(LIMIT_HEADER);
+  if (!used || !limit || !/^\d+$/.test(used) || !/^\d+$/.test(limit)) return null;
+  return usage(Number(used), Number(limit));
 }
 
 export interface Publication {
@@ -38,11 +49,12 @@ export class Cloud {
   }
 
   async head(): Promise<Head> {
-    const head = await (await this.#request('head')).json() as Head;
+    const response = await this.#request('head');
+    const head = await response.json() as Head;
     if (!Number.isSafeInteger(head.revision) || head.revision < 0 || !Array.isArray(head.parts)
       || head.parts.length > 8 || !head.parts.every(validHash) || !!head.parts.length !== !!head.revision
       || (head.receipt !== null && typeof head.receipt !== 'string')) throw new Error('Invalid revision');
-    return head;
+    return { ...head, storage: storage(response) };
   }
 
   async missing(hashes: string[]) {
@@ -68,8 +80,10 @@ export class Cloud {
   }
 
   async publish(write: Publication) {
-    const result = await (await this.#request('commit', write)).json() as { revision: number };
+    const response = await this.#request('commit', write);
+    const result = await response.json() as { revision: number };
     if (result.revision !== write.revision + 1) throw new Error('Unconfirmed revision');
+    return storage(response);
   }
 }
 

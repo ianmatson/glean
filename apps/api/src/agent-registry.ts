@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { loadLibrary, publishLibrary } from './cloud-library.ts'
+import { CLOUD_LIMIT, usage } from '../../app/src/lib/cloud-usage.ts'
+import { modelUsage } from './model-storage.ts'
+import { loadLibrary, loadMeasuredLibrary, publishLibrary } from './cloud-library.ts'
 import { discard } from './drafts.ts'
 import { draftTools } from './agent-drafts.ts'
 import { id, ToolError, type Registry, type Context } from './agent-tools.ts'
@@ -50,6 +52,18 @@ export function registerLibrary(server: McpServer, session: Session) {
   }, async () => {
     try { return reply({ revision: (await syncHead(env, account)).revision }) }
     catch (error) { return failure(error) }
+  })
+  server.registerTool('get_storage_usage', {
+    ...config(true), description: 'Check committed storage and the account limit in bytes. Generated model files are counted separately and never reduce library space.',
+    inputSchema: z.strictObject({}),
+  }, async () => {
+    try {
+      const { manifest, revision, used } = await loadMeasuredLibrary(env, account)
+      const mediaBytes = manifest.files.reduce((total, file) => total + file.size, 0)
+      const library = usage(Math.max(used, mediaBytes), CLOUD_LIMIT)
+      const models = await modelUsage(env.LIBRARY, account)
+      return reply({ revision, library, models })
+    } catch (error) { return failure(error) }
   })
   server.registerTool('discard_draft', {
     ...config(false, true), description: 'Discard a pending proposal by ID. This only changes the draft inbox.',

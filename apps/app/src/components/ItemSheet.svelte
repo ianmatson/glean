@@ -15,6 +15,7 @@
   import Glyph from './Glyph.svelte';
   import ImportSound from './ImportSound.svelte';
   import RecordDisc from './RecordDisc.svelte';
+  import SavedParts from './SavedParts.svelte';
   import Sheet from './Sheet.svelte';
   import Takes from './Takes.svelte';
   import Write from './Write.svelte';
@@ -94,6 +95,7 @@
                 <RecordDisc small target={{ lessonId: item.lessonId, itemId: item.id }} label={library.mainClip(item) ? 'Record another take' : 'Record'} />
                 <ImportSound class="btn small on-raised" onsound={(sound, seconds) => library.addClip(item.id, sound, 'imported', seconds)} />
               </div>
+              <SavedParts />
               {#if recorder.error}<p class="problem small" role="alert">{recorder.error}</p>{/if}
               {#if lesson?.level === 'stories' && !item.origin && library.mainClip(item)}<button class="btn small quiet story" onclick={() => { close(); void openAsTelling(item); }}><AudioLines />Open with transcript</button>{/if}
             </section>

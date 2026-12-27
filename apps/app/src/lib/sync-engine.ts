@@ -1,3 +1,4 @@
+import { usage, type CloudUsage } from './cloud-usage';
 import { Changed, type Change, type Store } from './db';
 import { mergeAttempts } from './recall-history';
 import { downloadManifest, localManifest, materialize, meta, sendManifest, separateFiles, type Manifest, type Progress } from './sync-files';
@@ -7,7 +8,14 @@ import { Cloud, SyncError } from './sync-wire';
 const EMPTY: Manifest = { version: 1, rows: { languages: [], lessons: [], items: [], clips: [] }, files: [] };
 // Only skip rebuilding a manifest we've checked during this page lifetime.
 // A previous app version may have edited the DB without advancing its stamp.
-const clean = new WeakMap<Store, string>();
+const clean = new WeakMap<Store, { key: string; mediaBytes: number }>();
+const mediaBytes = (snapshot: Manifest) => snapshot.files.reduce((sum, file) => sum + file.size, 0);
+// Both limits apply. Multiple clips can share one physical block, and
+// physical storage also includes the compressed manifest.
+function measured(storage: CloudUsage | null, logical: number) {
+  return storage && logical > storage.usedBytes ? usage(logical, storage.limitBytes) : storage;
+}
+
 const BASE = 'cloud-base';
 const PENDING = 'cloud-pending';
 const clear: Change = { store: 'meta', remove: PENDING };
@@ -50,7 +58,8 @@ type Apply = (task: () => Promise<void>) => Promise<void>;
 /** One pass under a per-library Web Lock. The network never holds an
  * IndexedDB transaction or the local editor's write queue open. */
 export async function synchronize(store: Store, account: string, signal: AbortSignal, progress: Progress,
-  apply: Apply = task => task(), ready = () => {}): Promise<{ conflicts: number }> {
+  apply: Apply = task => task(), ready = () => {},
+  report: (storage: CloudUsage | null) => Promise<void> = async () => {}): Promise<{ conflicts: number }> {
   let device = (await store.one('meta', 'cloud-device'))?.value;
   if (typeof device !== 'string') {
     device = crypto.randomUUID();
@@ -69,16 +78,24 @@ export async function synchronize(store: Store, account: string, signal: AbortSi
     attempts = [];
   }
   let version = await store.version();
-  if (!waiting && clean.get(store) === head.revision + '/' + version) return { conflicts: 0 };
+  const cached = clean.get(store);
+  if (!waiting && cached?.key === head.revision + '/' + version) {
+    await report(measured(head.storage, cached.mediaBytes));
+    return { conflicts: 0 };
+  }
   const row = await store.one('meta', BASE);
   const base: Base = row ? JSON.parse(String(row.value)) : { revision: 0, snapshot: EMPTY };
   if (base.revision > head.revision) throw new Error('Cloud revision moved backwards');
+  // Report the last committed revision even if an oversized local edit or
+  // an interrupted download prevents us from finishing this pass.
+  await report(base.revision === head.revision ? measured(head.storage, mediaBytes(base.snapshot)) : head.storage);
   let local = await localManifest(store, version, signal);
   let remote = base.snapshot;
   let conflicts = 0;
   if (base.revision !== head.revision) {
     ready();
     remote = await downloadManifest(cloud, head.parts);
+    await report(measured(head.storage, mediaBytes(remote)));
     const incoming = separateFiles(local, remote);
     const result = same(local, base.snapshot)
       ? { rows: receiveRows(local.rows, incoming.rows), copies: new Map<string, string>(), conflicts: 0 }
@@ -107,8 +124,9 @@ export async function synchronize(store: Store, account: string, signal: AbortSi
       attempts.push({ revision, write: publication.write, snapshot: local });
       await store.commit([meta(PENDING, JSON.stringify(attempts))], true, version);
     } else if (version !== await store.version()) throw new Changed();
+    let storage: CloudUsage | null;
     try {
-      await cloud.publish(publication);
+      storage = await cloud.publish(publication);
     } catch (error) {
       if (!previous && error instanceof SyncError && [409, 413, 507].includes(error.status)) {
         attempts.pop();
@@ -117,8 +135,9 @@ export async function synchronize(store: Store, account: string, signal: AbortSi
       throw error;
     }
     await store.commit([baseRow(++revision, local), clear], true);
+    await report(measured(storage, mediaBytes(local)));
   }
   if (await store.version() !== version) throw new Changed();
-  clean.set(store, revision + '/' + version);
+  clean.set(store, { key: revision + '/' + version, mediaBytes: mediaBytes(local) });
   return { conflicts };
 }

@@ -109,14 +109,19 @@ async function decode(env: Bindings, account: string, parts: string[]): Promise<
 }
 
 export async function loadLibrary(env: Bindings, account: string): Promise<Snapshot> {
-  const { revision, parts } = await syncHead(env, account)
+  const { revision, manifest } = await loadMeasuredLibrary(env, account)
+  return { revision, manifest }
+}
+
+export async function loadMeasuredLibrary(env: Bindings, account: string): Promise<Snapshot & { used: number }> {
+  const { revision, parts, used } = await syncHead(env, account)
   if (!Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(parts)
     || parts.length > 8 || !parts.every(validHash) || !!revision !== !!parts.length) throw new LibraryError('invalid_manifest')
   if (!revision) {
-    return { revision, manifest: { version: 1, rows: { languages: [], lessons: [], items: [], clips: [] }, files: [] } }
+    return { used, revision, manifest: { version: 1, rows: { languages: [], lessons: [], items: [], clips: [] }, files: [] } }
   }
   try {
-    return { revision, manifest: validate(await decode(env, account, parts)) }
+    return { used, revision, manifest: validate(await decode(env, account, parts)) }
   } catch (error) {
     // The old manifest can be retired between fetching its head and its bytes.
     if ((await syncHead(env, account)).revision !== revision) throw new LibraryError('conflict')

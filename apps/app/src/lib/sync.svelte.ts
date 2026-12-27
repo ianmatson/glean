@@ -1,3 +1,4 @@
+import { usage, type CloudUsage } from './cloud-usage';
 import { Changed, current, FIRST, libraryName, SYNC_ENABLED } from './db';
 import { read } from './device';
 import { library } from './library.svelte';
@@ -8,14 +9,26 @@ import { SyncError } from './sync-wire';
 
 export type SyncStatus = 'off' | 'pending' | 'syncing' | 'synced' | 'offline' | 'error' | 'full' | 'deviceFull' | 'signin';
 const LAST = 'cloud-last';
+const USAGE = 'cloud-usage';
 const CONFLICTS = 'cloud-conflicts';
 const MINUTE = 60_000;
+
+function lastUsage(value: unknown, account: string) {
+  if (typeof value !== 'string') return null;
+  try {
+    const cached = JSON.parse(value);
+    return cached?.account === account ? usage(cached.usedBytes, cached.limitBytes) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** One signed-in library per page lifetime. No access to identity, email
  * delivery, or another library's consent is needed to schedule a pass. */
 class Sync {
   status = $state<SyncStatus>('off');
   enabled = $state(false);
+  usage = $state.raw<CloudUsage | null>(null);
   lastSync = $state<number | null>(null);
   conflicts = $state(0);
   progress = $state.raw<{ done: number; total: number } | null>(null);
@@ -59,13 +72,17 @@ class Sync {
 
   stop() {
     this.#id = '';
+    this.usage = null;
     this.#active?.abort();
     this.#channel?.close();
     clearTimeout(this.#timer);
   }
 
   async #refresh() {
-    const [enabled, last, conflicts] = await Promise.all([SYNC_ENABLED, LAST, CONFLICTS].map(id => current().one('meta', id)));
+    const account = this.#id;
+    const [enabled, last, conflicts, cached] = await Promise.all([SYNC_ENABLED, LAST, CONFLICTS, USAGE].map(id => current().one('meta', id)));
+    if (!account || account !== this.#id) return;
+    this.usage = lastUsage(cached?.value, account);
     const wasOn = this.enabled;
     this.enabled = enabled?.value === true;
     this.lastSync = Number(last?.value) || null;
@@ -136,12 +153,20 @@ class Sync {
           this.status = 'syncing';
           this.progress = { done, total };
         };
+        const report = async (value: CloudUsage | null) => {
+          signal.throwIfAborted();
+          if (this.usage?.usedBytes === value?.usedBytes && this.usage?.limitBytes === value?.limitBytes) return;
+          this.usage = value;
+          // A full device should never block an upload just to cache the meter.
+          const change = value ? meta(USAGE, JSON.stringify({ account: this.#id, ...value })) : { store: 'meta' as const, remove: USAGE };
+          await store.commit([change]).catch(() => {});
+        };
         await synchronize(store, this.#id, signal, progress, save =>
           library.applyCloud(() => navigator.locks.request(store.name + '-recording', { mode: 'shared', ifAvailable: true }, async lock => {
             if (!lock || (await store.keys('meta', 'recording-draft')).length) throw new Changed();
             ready();
             await save();
-          })), ready);
+          })), ready, report);
         signal.throwIfAborted();
         const at = Date.now();
         await store.commit([meta(LAST, at)]);

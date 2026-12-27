@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Download, Upload } from '@lucide/svelte';
+  import { size } from '../components/CloudStorage.svelte';
   import Pick from '../components/Pick.svelte';
   import SignOut from '../components/SignOut.svelte';
   import Stepper from '../components/Stepper.svelte';
@@ -14,6 +15,7 @@
   import { offline } from '../lib/offline.svelte';
   import { prefs, RATES } from '../lib/prefs.svelte';
   import { saveBackup } from '../lib/save';
+  import { storageCopy } from '../lib/storage-copy';
   import { SAMPLE_LANGUAGE, SAMPLE_LESSONS } from '../lib/sample';
 
   let busy = $state<'' | 'saving' | 'restoring'>('');
@@ -28,7 +30,7 @@
 
   $effect(() => {
     void library.clips;
-    void navigator.storage?.estimate?.().then(({ usage = 0 }) => (used = usage < 1e6 ? 'under 1 MB' : usage < 1e9 ? `${Math.round(usage / 1e6)} MB` : `${(usage / 1e9).toFixed(1)} GB`), () => {});
+    void navigator.storage?.estimate?.().then(({ usage = 0 }) => (used = size(usage)), () => {});
   });
 
   async function save() {
@@ -47,7 +49,7 @@
     busy = 'restoring';
     result = '';
     try {
-      const { added, updated, copied, besides } = await restoreBackup(library, new Uint8Array(await file.arrayBuffer()));
+      const { added, updated, copied, besides } = await restoreBackup(library, file);
       const parts = [`${added.toLocaleString()} added`, updated && `${updated.toLocaleString()} updated`, copied && `${copied.toLocaleString()} kept as copies, because their pictures differ`].filter(Boolean);
       const others = besides && [besides.languages && many(besides.languages, 'language'), besides.lessons && many(besides.lessons, 'lesson'), besides.recordings && many(besides.recordings, 'recording')].filter(Boolean);
       result = others ? `Restored ${others.join(', ')}.` : added || updated || copied ? `Restored. ${parts.join(', ')}.` : 'Everything in that backup is already here.';
@@ -70,7 +72,7 @@
   </section>
 
   <section aria-labelledby="backup">
-    <div class="about"><h2 id="backup">Backup</h2><p>Save your lessons, photos and recordings in one file. If you delete a lesson, sync deletes it on your other devices too.</p></div>
+    <div class="about"><h2 id="backup">Backup</h2><p>{storageCopy.backup}</p></div>
     <div class="card">
       <p class="line"><b>{own ? `${own} ${own === 1 ? 'lesson' : 'lessons'}, ${library.items.length.toLocaleString()} items` : started ? `${many(started, 'language')}, no lessons yet` : 'Nothing of your own yet'}</b><span class="soft">{prefs.current.saved ? `Last saved ${day.format(prefs.current.saved)}` : 'Never backed up'}</span></p>
       <div class="row">

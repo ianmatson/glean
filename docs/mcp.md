@@ -40,6 +40,7 @@ For a hosted UI, run the MCP client on your server. Register its exact HTTPS ret
 | --- | --- |
 | `glean.call(name, args)` | Returns the tool’s `structuredContent`. Use for reads, staging uploads and sending or discarding drafts. |
 | `glean.revision()` | Calls `get_revision`. Compare it with your cached revision to decide when to refresh. |
+| `glean.call('get_storage_usage', {})` | Returns `revision`, `library` and `models`. Library usage includes `usedBytes`, `limitBytes` and `warning` (`null`, `low` at 80%, `critical` at 95%). Generated files have a separate `totalBytes` and `bytes` breakdown by `embedding`, `checkpoint` and `intermediate`. |
 | `glean.write(name, args, revision)` | Sends `expectedRevision` with a library change. Returns the result and new `revision`. |
 
 With a raw SDK client, call `client.listTools()` for the current input schemas. Use `client.callTool({ name, arguments: args })`, check `isError` and read `structuredContent`. The `content` array also carries a text representation and any inline media. The example helper throws on a tool error and exposes `error.code` and `error.currentRevision` when supplied.

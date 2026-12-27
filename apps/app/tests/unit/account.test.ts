@@ -315,6 +315,56 @@ describe('sync on a signed-in device', () => {
     expect(server.syncs).toEqual([ANA.id, ANA.id]);
   });
 
+  it('refreshes cloud usage on a clean poll and restores only this account’s measurement offline', async () => {
+    const limitBytes = 5 * 1024 ** 3;
+    const low = limitBytes * 0.8;
+    const critical = limitBytes * 0.95;
+    let used = String(low - 1);
+    const { fetch } = server;
+    server.fetch = async (url, init) => {
+      const answer = await fetch(url, init);
+      if (url === '/api/sync/head' && answer.ok && server.session === ANA) {
+        answer.headers.set('X-Glean-Used-Bytes', used);
+        answer.headers.set('X-Glean-Limit-Bytes', String(limitBytes));
+      }
+      return answer;
+    };
+
+    const here = await tab();
+    await signIn(here);
+    await vi.waitFor(() => expect(here.sync.status).toBe('synced'));
+    expect(here.sync.usage).toEqual({ usedBytes: low - 1, limitBytes, warning: null });
+    for (const [bytes, warning] of [[low, 'low'], [critical - 1, 'low'], [critical, 'critical']] as const) {
+      used = String(bytes);
+      await here.sync.now();
+      expect(here.sync.usage).toEqual({ usedBytes: bytes, limitBytes, warning });
+    }
+    vi.stubGlobal('navigator', { locks: navigator.locks, onLine: false });
+    server.down = 'offline';
+    here.sync.stop();
+    const away = await tab();
+    expect(away.sync.status).toBe('offline');
+    expect(away.sync.usage).toEqual({ usedBytes: critical, limitBytes, warning: 'critical' });
+    expect(here.sync.usage).toBeNull();
+
+    server.down = '';
+    vi.stubGlobal('navigator', { locks: navigator.locks, onLine: true });
+    used = '0';
+    await away.sync.now();
+    expect(away.sync.usage).toEqual({ usedBytes: 0, limitBytes, warning: null });
+    used = 'bad header';
+    await away.sync.now();
+    expect(away.sync.status).toBe('synced');
+    expect(away.sync.usage).toBeNull();
+    used = String(critical);
+    await away.sync.now();
+    expect(away.sync.usage?.warning).toBe('critical');
+    const other = await leave(away);
+    await signIn(other, BEN);
+    await vi.waitFor(() => expect(other.sync.status).toBe('synced'));
+    expect(other.sync.usage).toBeNull(); // An older Worker without usage headers.
+  });
+
   it('honors a pause across tabs and sign-ins without disabling another account', async () => {
     const one = await tab();
     await signIn(one);

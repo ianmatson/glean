@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activity, button, expect, firstRelease, restore, signOut, test, tiles } from './helpers';
+import { activity, button, expect, firstRelease, picture, restore, signOut, test, tiles } from './helpers';
 
 /** What a person would trip over: something off the side, a control without a name or too small to tap, text cut off in a field, more or less than one main heading. */
 const faults = (page: Page) => page.evaluate(() => {
@@ -139,6 +139,100 @@ test.describe('with motion', () => {
     await expect(page.getByRole('heading', { name: 'Lessons' })).toBeVisible();
     // Nothing is left running, or named for a transition that's over.
     await expect.poll(() => page.evaluate(() => document.querySelectorAll('[style*="view-transition-name"]:not([style*="view-transition-name: none"])').length)).toBe(0);
+  });
+
+  test.describe('held partway', () => {
+    // Every sample picture is one flat colour here, so any other colour in its middle was added on the way.
+    test.use({ serviceWorkers: 'block' });
+    const COLOUR = [150, 110, 90];
+
+    test('a picture keeps its colours while it travels', async ({ page, context }, { project }) => {
+      const reader = await context.newPage();
+      const { buffer } = await picture(reader, 'flat.jpg', `rgb(${COLOUR.join()})`, 1600);
+      await page.route(/\/table\/\w+\.jpg$/, (route) => route.fulfill({ contentType: 'image/jpeg', body: buffer }));
+      await page.addInitScript(() => {
+        const start = document.startViewTransition.bind(document);
+        document.startViewTransition = ((change: () => Promise<void>) => {
+          const transition = start(change);
+          const { dataset } = document.documentElement;
+          dataset.changing = '';
+          void transition.ready.then(() => {
+            for (const animation of moving()) animation.pause();
+            dataset.held = '';
+          });
+          void transition.finished.then(() => {
+            delete dataset.changing;
+            delete dataset.held;
+          });
+          return transition;
+        }) as typeof document.startViewTransition;
+        const moving = () => document.getAnimations().filter((animation) => (animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition'));
+        Object.assign(window, { moving });
+      });
+
+      /** How far the middle of any travelling picture strays from its own colour, in the frame at this time. */
+      const strays = async (time: number) => {
+        const middles = await page.evaluate(async (at) => {
+          const moving = (window as unknown as { moving: () => Animation[] }).moving();
+          for (const animation of moving) animation.currentTime = at;
+          await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+          const names = new Set(moving.flatMap((animation) => /::view-transition-group\((item-[^)]+)\)/.exec((animation.effect as KeyframeEffect).pseudoElement!)?.[1] ?? []));
+          return [...names].map((name) => {
+            const { transform, width, height } = getComputedStyle(document.documentElement, `::view-transition-group(${name})`);
+            const { x, y } = new DOMMatrix(transform).transformPoint(new DOMPoint(parseFloat(width) / 2, parseFloat(height) / 2));
+            return { blend: getComputedStyle(document.documentElement, `::view-transition-new(${name})`).mixBlendMode, x: x / innerWidth, y: y / innerHeight };
+          }).filter(({ x, y }) => x > 0 && x < 1 && y > 0 && y < 1);
+        }, time);
+        expect(middles.length, 'pictures travelling').toBeGreaterThan(0);
+        // WebKit's screenshots leave out light that's added, though its screen doesn't.
+        expect.soft(middles.filter(({ blend }) => blend !== 'normal'), 'pictures added to themselves').toEqual([]);
+        // Everything else stays covered too. With both screens see-through, all of it turns pale.
+        expect.soft(await page.evaluate(() => getComputedStyle(document.documentElement, '::view-transition-old(root)').opacity), 'the old screen').toBe('1');
+        const shot = (await page.screenshot({ scale: 'css' })).toString('base64');
+        return reader.evaluate(async ([png, points, colour]) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+          const context = canvas.getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          return Math.max(...points.map(({ x, y }) => {
+            const pixel = context.getImageData(Math.floor(x * image.width), Math.floor(y * image.height), 1, 1).data;
+            return Math.max(...colour.map((level, channel) => Math.abs(pixel[channel]! - level)));
+          }));
+        }, [shot, middles, COLOUR] as const);
+      };
+      const finish = () => expect.poll(() => page.evaluate(() => {
+        (window as unknown as { moving: () => Animation[] }).moving().forEach((animation) => animation.finish());
+        return 'changing' in document.documentElement.dataset;
+      })).toBe(false);
+      const held = async (change: () => Promise<unknown>, what: string) => {
+        // Its pictures have to be in first, or they'd be fading in when they leave.
+        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-keep] img')].every((image) => image.complete && image.getAnimations().every(({ playState }) => playState !== 'running')))).toBe(true);
+        await change();
+        await expect(page.locator('html[data-held]')).toBeAttached();
+        for (const time of [0, 60, 120, 200, 320, 400]) expect.soft(await strays(time), `${what}, ${time} ms in`).toBeLessThanOrEqual(6);
+        await finish();
+      };
+
+      await page.goto('/#/sample');
+      await expect(page.getByLabel('Lesson name')).toBeVisible();
+      await finish();
+      await expect(page.locator('[data-keep] img').first()).toBeAttached();
+      const go = (to: string) => () => page.evaluate((hash) => (location.hash = hash), to);
+      // A phone's lesson has its pictures further down, so nothing travels to or from it.
+      if (project.name === 'phone') {
+        await page.goto('/#/library');
+        await expect(page.getByRole('searchbox')).toBeVisible();
+        await expect(page.locator('[data-keep] img').first()).toBeAttached();
+        await finish();
+      } else {
+        await held(go('#/'), 'back to lessons');
+        await held(go('#/lesson/sample-table'), 'into a lesson');
+      }
+      await held(go('#/lesson/sample-table/compare'), 'into an activity');
+      await held(go('#/lesson/sample-table/table'), 'on to another');
+    });
   });
 
   test('stay still for anyone who asked for less of it', async ({ page }) => {

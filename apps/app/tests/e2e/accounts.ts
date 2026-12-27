@@ -9,6 +9,9 @@ export interface Person {
 export const ANA: Person = { id: '6b1f0a52-3c7d-4e2b-9a40-0d5e8c1f2a31', email: 'ana@example.org' };
 export const BEN: Person = { id: 'c2d94e10-8f35-4b6a-b1c7-5e0a7d3f9b24', email: 'ben@example.org' };
 
+/** What one account may keep. */
+export const LIMIT = 5 * 1024 ** 3;
+
 /** Where someone's library is kept in the browser. */
 export const storeOf = ({ id }: Person) => `glean-${id}`;
 
@@ -30,6 +33,8 @@ export class Cloud {
   asked: string[] = [];
   /** The status it answers with instead, while there's something wrong. */
   refuses = 0;
+  /** How much of the account's space is taken, if it isn't what was really sent. */
+  used: number | undefined;
   /** Set, it keeps the next revision waiting until then. */
   until: Promise<void> | undefined;
   #kept = new Map<string, Kept>();
@@ -50,7 +55,12 @@ export class Cloud {
     if (headers['x-glean-account'] !== person.id) return say(403, { error: 'forbidden' });
     const kept = this.of(person);
     const device = headers['x-glean-device'] ?? '';
-    if (what === 'head') return say(200, { revision: kept.revision, parts: kept.parts, receipt: kept.receipts.get(device) ?? null });
+    // As `apps/api` sends them, beside the answer rather than in it.
+    const tell = (json: object) => {
+      const used = this.used ?? [...kept.blocks.values()].reduce((sum, { length }) => sum + length, 0);
+      return route.fulfill({ json, headers: { 'Cache-Control': 'no-store', 'X-Glean-Used-Bytes': String(used), 'X-Glean-Limit-Bytes': String(LIMIT) } });
+    };
+    if (what === 'head') return tell( { revision: kept.revision, parts: kept.parts, receipt: kept.receipts.get(device) ?? null });
     if (what === 'blocks' && request.method() === 'GET') {
       const body = kept.blocks.get(hash);
       return body ? route.fulfill({ body, contentType: 'application/octet-stream' }) : say(404, { error: 'not_found' });
@@ -65,7 +75,7 @@ export class Cloud {
     if (revision !== kept.revision) return say(409, { error: 'conflict' });
     kept.parts = parts;
     kept.receipts.set(device, write);
-    return say(200, { revision: ++kept.revision });
+    return tell({ revision: ++kept.revision });
   }
 }
 

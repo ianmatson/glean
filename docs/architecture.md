@@ -42,7 +42,15 @@ The browser keeps an IndexedDB library per account. A language can have many les
 
 Words, Routines and Stories use the same records. The learner picks a level when creating a lesson and can work at any level at any time. A routine can have several tellings of the same steps. A story keeps the recording, transcript lines and their timestamps. A word saved from the story keeps a reference to the relevant line and a copy of its context.
 
-A `.glean` backup is a ZIP archive. Version 2 adds routine variants, transcripts and checked writing. The app also reads version 1 files. `library.json` holds the records and media references. The `media/` directory holds user pictures and audio, with SHA-256 checksums recorded in the manifest. Sample media refer to the bundled files by path. A full backup includes languages without lessons and personal practice history. Finish or recover recordings before exporting, since unfinished takes stay on the device. A backup carries no authorization to train a model or publish any material.
+### Recordings and backups
+
+The [recorder](../apps/app/src/lib/recorder.svelte.ts) starts another encoder on the same microphone when a part reaches 32 MiB or one hour of recording time. Pauses do not advance the clock. Blocked browser events and final encoder output can take the file past those thresholds. Each encoder finishes its own playable container. Glean saves the parts in order as takes on a word or step, or as separate tellings in a story. Each write replaces its recovery draft in one durable transaction. If a browser delivers a single part over 256 MiB, the learner can download the audio from recovery. Imported files still have a 256 MiB limit.
+
+A full `.glean` backup includes languages without lessons and personal practice history. Finish or recover recordings before exporting, since unfinished takes stay on the device. Bundled media travel by path. A backup carries no authorization to train a model or publish any material.
+
+- Small exports use a version 2 ZIP with `library.json` and the original media under `media/`. Glean also reads version 1. Version 2 adds routine variants, transcripts and checked writing.
+- More than 32 MiB of media or a file list or manifest beyond the ZIP limits selects [version 3](../apps/app/src/lib/large-backup.ts). It requires an updated reader. The file starts with `GLEAN3` and a newline, then eight hexadecimal digits for the UTF-8 index length and 64 for its SHA-256 digest. The JSON index lists each file’s ID, type, byte count and SHA-256. The original files follow in that order. Limits are 64 MiB for the index, 48,000 files, 256 MiB per file and 10 GiB of media. Browser download limits and free device space still apply.
+- Restore reads a version 3 file in slices. It validates all media, including those already present, and stages needed files under the sync lock. Only the final transaction publishes the restored rows. A failed restore can leave unreferenced staging files for sync to clean up. Export checks that the library revision stayed constant while it read the files.
 
 ## Spaced recall
 
@@ -61,6 +69,10 @@ The [sync engine](../apps/app/src/lib/sync-engine.ts) reads only committed langu
 5. Deletions propagate. An obsolete R2 object loses its readable D1 mapping before cleanup. Unpublished uploads expire after 24 hours and are collected on subsequent account activity. Random object keys keep old cleanup retries separate from re-uploads. Pausing or signing out preserves existing local and cloud copies. There is no version history or automatic backup.
 
 The pilot allows 5 GiB of committed objects per account, up to 24,000 media blocks, 256 MiB per file, a 32 MiB uncompressed manifest and 256 publishing browser IDs. D1 reservations cap staged plus live data at 5.5 GiB and 30,000 blocks. Large replacements near the limit can require a separate deletion pass. Preserve and check a backup before freeing space. See [release operations](releases.md) for deployment and cleanup.
+
+The sync head and commit return committed object bytes and the account limit in `X-Glean-Used-Bytes` and `X-Glean-Limit-Bytes`. Staged and retired objects are excluded. The manifest also caps the combined sizes of the individual media files, including duplicates. Settings and MCP report the larger of these two counts once the manifest is available. Warnings start at 80% and 95%. The last reading is cached per account for offline use. Pending edits can change usage on the next sync.
+
+Generated model files have their own private R2 prefix, `ml/v1/<account ID>/`. Jobs should use [modelObjectKey](../apps/api/src/model-storage.ts) with an opaque identifier for each embedding, checkpoint or intermediate result. The MCP storage query totals their object sizes on demand. These files stay outside the library manifest, backups and the 5 GiB allowance. No training job runs as part of sync.
 
 ## Agents and custom clients
 

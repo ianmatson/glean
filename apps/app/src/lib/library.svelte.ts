@@ -505,7 +505,7 @@ export class Library {
   // Stories
 
   /** A story recording is an item of its own, so its transcript and sound travel together. */
-  async addTelling(lessonId: string, sound: Blob, source: ClipSource, seconds: number | null, name = ''): Promise<string> {
+  async addTelling(lessonId: string, sound: Blob, source: ClipSource, seconds: number | null, name = '', clearDraft: Change[] = []): Promise<string> {
     const id = newId();
     const stored = await toStored(sound);
     await this.write(() => {
@@ -515,12 +515,13 @@ export class Library {
       const clip: Clip = { id: newId(), itemId: id, media: { kind: 'blob', id: stored.id }, source, seconds, ...stamp() };
       const cue = name.trim() || (count ? `Recording ${count + 1}` : 'First telling');
       return [
+        ...clearDraft,
         { store: 'blobs', put: stored },
         { store: 'clips', put: clip },
         { store: 'items', put: { ...this.#blank(id, lessonId, this.#nextOrder(lessonId), { cue }), kind: 'telling', lines: [], mainClipId: clip.id } },
         { store: 'lessons', put: { ...lesson, updatedAt: Date.now() } },
       ];
-    });
+    }, source === 'recorded');
     this.#persist();
     return id;
   }
@@ -569,7 +570,7 @@ export class Library {
 
   // Sound
 
-  async addClip(itemId: string, blob: Blob, source: ClipSource, seconds: number | null): Promise<string> {
+  async addClip(itemId: string, blob: Blob, source: ClipSource, seconds: number | null, clearDraft: Change[] = []): Promise<string> {
     const id = newId();
     const sound = await toStored(blob);
     await this.write(() => {
@@ -578,11 +579,12 @@ export class Library {
       const clip: Clip = { id, itemId, media: { kind: 'blob', id: sound.id }, source, seconds, ...stamp() };
       // A real voice replaces the previous choice until the learner picks another.
       return [
+        ...clearDraft,
         { store: 'blobs', put: sound },
         { store: 'clips', put: clip },
         { store: 'items', put: { ...item, mainClipId: clip.id, updatedAt: Date.now() } },
       ];
-    });
+    }, source === 'recorded');
     return id;
   }
 

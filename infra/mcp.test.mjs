@@ -202,6 +202,13 @@ test('MCP supports full library, practice, media, drafts, browser sync and disco
   assert.equal(item.mainClipId, clipId)
   assert.equal((await block(manifest.files[0].hashes[0])).toString('base64'), data)
 
+  const storage = await invoke('get_storage_usage')
+  assert.equal(storage.library.limitBytes, 5 * 1024 ** 3)
+  assert.ok(storage.library.usedBytes > 0)
+  assert.equal(storage.library.warning, null)
+  assert.equal(storage.models.totalBytes, 0)
+  assert.equal(storage.revision, revision)
+
   const story = await write('create_lesson', { languageId, title: 'Story', level: 'stories' })
   const telling = await write('add_story', { lessonId: story.lesson.id, lines: [{ text: 'Una taza.', at: 0 }] })
   const lineId = telling.lines[0].id

@@ -7,6 +7,7 @@
   import ImportSound from '../../components/ImportSound.svelte';
   import Menu from '../../components/Menu.svelte';
   import RecordDisc from '../../components/RecordDisc.svelte';
+  import SavedParts from '../../components/SavedParts.svelte';
   import Session from '../../components/Session.svelte';
   import Spread from '../../components/Spread.svelte';
   import Steps from '../../components/Steps.svelte';
@@ -93,6 +94,7 @@
         {#if library.pictureOf(card)}<h2 dir="auto">{library.cueOf(card) || 'No reminder yet'}</h2>{/if}
         {#if card.note}<p class="soft" dir="auto">{card.note}</p>{/if}
         <Write said large bind:element value={item?.expression ?? ''} label="What they say" hint="optional" placeholder="As you hear it" onsave={write(card.id)} />
+        <SavedParts />
         {#if item}<Takes {item} on="raised" />{/if}
         {#if sync.enabled && !done}<p class="soft small">Ask the speaker before saving their voice online.</p>{/if}
         {#if recorder.error}<p class="problem" role="alert">{recorder.error}</p>{/if}
