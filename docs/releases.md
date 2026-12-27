@@ -6,12 +6,40 @@ The [Glean workflow](../.github/workflows/glean.yml) runs on pull requests to `m
 
 ## What happens on a push
 
-1. A clean Ubuntu runner installs locked dependencies, runs `npm run verify` and exercises the production builds in Chrome. It packages the two sites and compiled API as one artifact. A macOS runner tests the same app build with WebKit, including the recording APIs. The suite uses a generated test tone and the bundled examples. Failed browser traces are kept for three days. Use only public or synthetic examples in these tests.
-2. Once both jobs pass on main, a separate job downloads that artifact, checks its digest and runs the local Worker tests on the restored files. The release job never rebuilds the sites.
+1. A clean Ubuntu runner installs locked dependencies, runs `npm run verify` and exercises the production builds in Chrome. It packages the two sites and compiled API as one artifact. A macOS runner tests the same builds in WebKit, including the app’s recording APIs and playback in the public demo. The suite uses a generated test tone and the bundled examples. Failed browser traces are kept for three days. Use only public or synthetic examples in these tests.
+2. Once both jobs pass on main, a separate job downloads that artifact, checks its digest and runs the local Worker tests on the restored files. The tests apply the schema to a disposable local D1 database, complete sign-in using Wrangler’s [simulated email delivery](https://developers.cloudflare.com/email-service/observability/local-development/sending/) and check session revocation. The release job never rebuilds the sites.
 3. The [release script](../infra/release.mjs) stages both new versions before changing traffic. It expects a single live version of each Worker. It publishes the app first, checks the public HTTPS responses, then publishes and checks the marketing site. The run summary records the previous and staged version IDs.
-4. The [live checks](../infra/smoke.mjs) compare deployed files with the tested bytes and check API routing. Temporary propagation delays are retried. On failure the script attempts to restore the previous versions in reverse order, skipping any Worker another deployment has already changed.
+4. The [live checks](../infra/smoke.mjs) compare deployed files with the tested bytes, check API routing and look up an unknown session to verify that the deployed Worker can read the account schema. They never create an account or send a real code. Temporary propagation delays are retried. On failure the script attempts to restore the previous versions in reverse order, skipping any Worker another deployment has already changed.
+
+Both browser jobs also run the [offline restart test](../apps/app/tests/offline-worker.mjs). A local proxy drops connections to the compiled Worker, including requests from the service worker. A fresh browser process must open the saved lesson, record, play audio and export a backup while the connection is down. Signing out offline must lock the library immediately and revoke the session on reconnect before another learner signs in.
 
 To check a release locally, use the exact commit and run `npm ci`, `npm run verify`, then `npm run smoke`. The last command reads the public sites. A local build of a different commit may differ from production.
+
+## Account service
+
+Only the app Worker binds to the `glean-accounts` D1 database, the sender `signin@glean.ianm.app` and the sign-in rate limiter. The [local](../apps/api/wrangler.jsonc) and [production](../infra/app.jsonc) manifests describe the same bindings. Local development emulates all three. Keep remote binding flags off in local and test configurations.
+
+The sending subdomain is `glean.ianm.app`. Check its status and DNS records through a local Wrangler login if delivery fails. [Email Sending](https://developers.cloudflare.com/email-service/platform/pricing/) must allow arbitrary recipients. Check the account’s [sending limits](https://developers.cloudflare.com/api/email-sending/limits/methods/get/) before raising the pilot cap in [accounts.ts](../apps/api/src/accounts.ts).
+
+```sh
+npx wrangler email sending settings glean.ianm.app
+npx wrangler email sending dns get glean.ianm.app
+```
+
+Schema changes are separate from Worker releases. Keep migrations additive and compatible with both the deployed Worker and its replacement. Test them with `npm run verify`. Before pushing code that depends on a new schema to main, review the pending [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) and apply them with the local operator login. The deployment token never needs to run arbitrary production SQL.
+
+```sh
+npx wrangler d1 migrations list glean-accounts --remote -c infra/app.jsonc
+npx wrangler d1 migrations apply glean-accounts --remote -c infra/app.jsonc
+```
+
+Rolling back a Worker leaves D1 and local libraries intact. The pre-account app opens the original `glean` database without checking ownership. It cannot open the new account-specific libraries. For a sign-in outage, prefer a fix that preserves the account boundary. Before any manual rollback to that older version, account for who has access to shared devices. Never clear a learner’s browser data as a recovery step. A real inbox delivery check requires a recipient who requested a code.
+
+## Sample recordings
+
+The [audio manifest](../infra/sample-audio.json) lists the SHA-256 digests of the credited public WAV files. The homepage and the app share the table recordings. The animal recordings remain in the app so older backups can find them. The Worker checks verify both builds against this manifest and reject missing credits, unexpected audio, and backup files.
+
+To add a public sample, verify the original file and license at the source, include the attribution alongside the media, and record the verified digest in the manifest. Preserve the paths of existing samples. A learner’s backup can refer to one of those paths even after the lesson changes.
 
 ## Recovery
 

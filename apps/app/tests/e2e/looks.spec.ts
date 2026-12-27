@@ -1,0 +1,116 @@
+import type { Page } from '@playwright/test';
+import { activity, button, expect, firstRelease, restore, test, tiles } from './helpers';
+
+/** What a person would trip over: something off the side, a control without a name or too small to tap, text cut off in a field, more or less than one main heading. */
+const faults = (page: Page) => page.evaluate(() => {
+  const found: string[] = [];
+  const shown = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !node.closest('.hidden, [inert]');
+  const describe = (node: Element) => `${node.tagName.toLowerCase()} "${(node.getAttribute('aria-label') || node.textContent || '').trim().slice(0, 40)}"`;
+  if (document.documentElement.scrollWidth > innerWidth) found.push(`${document.documentElement.scrollWidth - innerWidth}px too wide`);
+  if (document.querySelectorAll('h1').length !== 1) found.push(`${document.querySelectorAll('h1').length} main headings`);
+  for (const node of document.querySelectorAll<HTMLElement>('button, a[href], input:not([type=file], [type=range]), textarea')) {
+    if (!shown(node)) continue;
+    const labels = [...((node as HTMLInputElement).labels ?? [])].map((label) => label.textContent).join('');
+    if (!`${node.getAttribute('aria-label') ?? ''}${node.textContent ?? ''}${labels}${node.title}`.trim() && !node.getAttribute('aria-labelledby')) found.push(`no name: ${node.outerHTML.slice(0, 90)}`);
+    const { width, height } = node.getBoundingClientRect();
+    if (node.matches('button, a') && getComputedStyle(node).display !== 'inline' && Math.min(width, height) < 40 && width) found.push(`${Math.round(width)}×${Math.round(height)}: ${describe(node)}`);
+    if (node.matches('textarea') && node.scrollHeight > node.clientHeight + 1) found.push(`cut off: ${(node as HTMLTextAreaElement).value || (node as HTMLTextAreaElement).placeholder}`);
+  }
+  return found;
+});
+
+test('every screen fits, with controls that can be named and tapped', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Which language are you learning?')).toBeVisible();
+  expect(await faults(page), 'welcome').toEqual([]);
+  await restore(page, firstRelease());
+  await expect(page.getByText(/^Restored\./)).toBeVisible();
+  await page.goto('/#/sample');
+  await expect(page.getByLabel('Lesson name')).toBeVisible();
+  for (const at of ['', 'new', 'library', 'settings', 'lesson/kitchen', 'lesson/trip', ...['table', 'record', 'check', 'review', 'quiz', 'compare', 'listen'].map((name) => `lesson/sample-table/${name}`), 'lesson/nowhere']) {
+    await page.goto(`/#/${at}`);
+    await expect(page.locator('h1')).toBeAttached();
+    await expect.poll(() => faults(page), { message: at || 'home' }).toEqual([]);
+    // What a button opens has a margin on every side as well.
+    for (const opener of await page.locator('[aria-haspopup="menu"]').filter({ visible: true }).all()) {
+      await opener.click();
+      await expect.poll(() => page.getByRole('menu').evaluate((menu) => {
+        const { left, top, right, bottom } = menu.getBoundingClientRect();
+        return Math.min(left, top, innerWidth - right, innerHeight - bottom);
+      }), { message: `a menu in ${at || 'home'}` }).toBeGreaterThan(11);
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
+test('text at one and a half times its size still fits its controls', async ({ page, context }, { project }) => {
+  test.skip(project.name === 'webkit', 'Only Chrome can be told what size someone chose.');
+  const chrome = await context.newCDPSession(page);
+  await chrome.send('Page.enable');
+  await chrome.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 20 } });
+  /** Labels that stick out of their own control, and would run into the next one. */
+  const spilling = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button:not(.disc), a[href], fieldset label')].flatMap((node) => {
+    if (!node.checkVisibility() || getComputedStyle(node).display === 'inline') return [];
+    const box = node.getBoundingClientRect();
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const out: string[] = [];
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      if (!text.data.trim() || getComputedStyle(text.parentElement!).clipPath !== 'none') continue; // nothing, or only read out
+      const words = document.createRange();
+      words.selectNodeContents(text);
+      const { left, right } = words.getBoundingClientRect();
+      if (left < box.left - 1 || right > box.right + 1) out.push(`${text.data.trim()}: ${Math.round(right - left)} in ${Math.round(box.width)}`);
+    }
+    return out;
+  }));
+  await page.goto('/#/sample');
+  await expect(page.getByLabel('Lesson name')).toBeVisible();
+  expect(await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeGreaterThan(24);
+  for (const at of ['', 'library', 'settings', 'lesson/sample-table', ...['table', 'record', 'check', 'review', 'quiz', 'compare', 'listen'].map((name) => `lesson/sample-table/${name}`)]) {
+    await page.goto(`/#/${at}`);
+    await expect(page.locator('h1')).toBeAttached();
+    await expect.poll(spilling, { message: at || 'home' }).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), at || 'home').toBeLessThanOrEqual(0);
+  }
+});
+
+test.describe('with motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('screens, pictures and sheets arrive where they should', async ({ page }) => {
+    await page.goto('/#/sample');
+    await button(page, 'Back to lessons').click();
+    await page.getByRole('link', { name: 'On the table', exact: true }).click();
+    await activity(page, 'Table').click();
+    await button(page, 'Add the next one').click();
+    await expect(tiles(page)).toHaveCount(3);
+    // It ends up in its own place, at the size of the others.
+    await expect.poll(async () => {
+      const boxes = await tiles(page).evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect()).map(({ left, top, width }) => [Math.round(left), Math.round(top), Math.round(width)]));
+      return new Set(boxes.map(([, , width]) => width)).size === 1 && new Set(boxes.map(([left, top]) => `${left},${top}`)).size === 3;
+    }).toBe(true);
+    await button(page, 'Close').click();
+    await button(page, 'Open Glass').click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByLabel('What the speaker says')).toHaveValue('gelas');
+    await expect(sheet.getByRole('heading', { name: '2 of 6' })).toBeFocused(); // not a button, which would look picked
+    await button(sheet, 'Next').click();
+    await expect(sheet.getByLabel('What the speaker says')).toHaveValue('sendok');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Lessons' })).toBeVisible();
+    // Nothing is left running, or named for a transition that's over.
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('[style*="view-transition-name"]:not([style*="view-transition-name: none"])').length)).toBe(0);
+  });
+
+  test('stay still for anyone who asked for less of it', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#/sample');
+    await activity(page, 'Table').click();
+    await button(page, 'Add the next one').click();
+    await expect(tiles(page)).toHaveCount(3);
+    expect(await page.evaluate(() => document.getAnimations().filter((animation) => Number(animation.effect?.getComputedTiming().duration) > 20).length)).toBe(0);
+  });
+});

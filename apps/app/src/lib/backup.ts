@@ -3,10 +3,11 @@ import { readOne, type Change } from './db';
 import { IMAGE_TYPE, LARGEST_FILE, SOUND_TYPE } from './files';
 import { newId, type Library } from './library.svelte';
 import { SAMPLE_ASSET } from './sample';
-import { LEVELS, type Clip, type Item, type Language, type Lesson, type MediaRef } from './types';
+import { LEVELS, type Checked, type Clip, type Item, type Language, type Lesson, type Line, type MediaRef, type Origin, type Pass } from './types';
 
 const FORMAT = 'glean-backup';
-const VERSION = 1;
+/** 2 adds routines told several ways, story transcripts and checked writing. Version 1 files open as they always did. */
+const VERSION = 2;
 const MB = 1024 * 1024;
 
 // Checked against the sizes a zip declares, before anything is expanded.
@@ -36,34 +37,51 @@ export async function sha256(data: BufferSource): Promise<string> {
 
 // Writing
 
-/** A .glean file is an ordinary zip: library.json plus the original media. */
-export async function createBackup(library: Pick<Library, keyof Rows>, lessonId?: string): Promise<Blob> {
+/** One lesson with all that belongs to it, or everything there is, down to a language without lessons. */
+export async function gather(library: Rows, lessonId?: string, read = readOne, most = { bytes: Infinity, files: Infinity }): Promise<Backup> {
   const chosen = library.lessons.filter((lesson) => !lessonId || lesson.id === lessonId);
   const lessonIds = new Set(chosen.map((lesson) => lesson.id));
   const languageIds = new Set(chosen.map((lesson) => lesson.languageId));
-  const languages = library.languages.filter((language) => languageIds.has(language.id));
+  const languages = library.languages.filter((language) => !lessonId || languageIds.has(language.id));
   const kept = library.items.filter((item) => lessonIds.has(item.lessonId));
   const itemIds = new Set(kept.map((item) => item.id));
   const clips = library.clips.filter((clip) => itemIds.has(clip.itemId));
   // Restoring is strict about references, so leave no loose ends here.
   const owners = new Map(clips.map((clip) => [clip.id, clip.itemId]));
-  const items = kept.map((item) => ({ ...item, mainClipId: item.mainClipId && owners.get(item.mainClipId) === item.id ? item.mainClipId : null }));
+  const steps = new Map(kept.filter((item) => !item.stepId).map((item) => [item.id, item.lessonId]));
+  const told = new Set(chosen.flatMap((lesson) => (lesson.passes ?? []).map((pass) => `${lesson.id}/${pass.id}`)));
+  const items = kept.map((item) => {
+    const row = { ...item, mainClipId: item.mainClipId && owners.get(item.mainClipId) === item.id ? item.mainClipId : null };
+    if (!item.stepId || (steps.get(item.stepId) === item.lessonId && told.has(`${item.lessonId}/${item.passId}`))) return row;
+    // Its step is gone. What was said is still worth keeping, as a card of its own.
+    const { stepId: _step, passId: _pass, ...rest } = row;
+    return rest;
+  });
   const homes = new Map(items.map((item) => [item.id, item.lessonId]));
   const lessons = chosen.map((lesson) => ({ ...lesson, table: [...new Set(lesson.table)].filter((id) => homes.get(id) === lesson.id) }));
 
-  const files: Record<string, Uint8Array> = {};
-  const media: Omit<Media, 'data'>[] = [];
-  let total = 0;
-  for (const ref of [...items.map((item) => item.image), ...clips.map((clip) => clip.media)]) {
+  const media: Backup['media'] = new Map();
+  let bytes = 0;
+  for (const ref of [...lessons.flatMap((lesson) => lesson.photos ?? []), ...items.map((item) => item.image), ...clips.map((clip) => clip.media)]) {
     if (ref?.kind !== 'blob') continue;
-    const stored = await readOne('blobs', ref.id);
+    const stored = await read('blobs', ref.id);
     if (!stored) throw new BackupError('A picture or recording is missing on this device, so the backup was not made.');
-    total += stored.data.byteLength;
-    if (total > LIMITS.total - 2 * LIMITS.library || media.length > LIMITS.files - 2) throw new BackupError('This is too much for one backup file. Back up one lesson at a time instead.');
-    media.push({ id: stored.id, type: stored.type, sha256: await sha256(stored.data) });
-    files[`media/${stored.id}`] = new Uint8Array(stored.data);
+    bytes += stored.data.byteLength;
+    if (bytes > most.bytes || media.size > most.files) throw new BackupError('This is too much for one backup file. Back up one lesson at a time instead.');
+    media.set(stored.id, { id: stored.id, type: stored.type, sha256: await sha256(stored.data), data: new Uint8Array(stored.data) });
   }
-  const body = JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), languages, lessons, items, clips, media });
+  return { languages, lessons, items, clips, media };
+}
+
+/** A .glean file is an ordinary zip: library.json plus the original media. It says nothing about whose it is. */
+export async function createBackup(library: Rows, lessonId?: string): Promise<Blob> {
+  const { media: kept, ...rows } = await gather(library, lessonId, readOne, { bytes: LIMITS.total - 2 * LIMITS.library, files: LIMITS.files - 2 });
+  const files: Record<string, Uint8Array> = {};
+  const media = [...kept.values()].map(({ data, ...entry }) => {
+    files[`media/${entry.id}`] = data;
+    return entry;
+  });
+  const body = JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), ...rows, media });
   files['library.json'] = strToU8(body);
   if (files['library.json'].length > LIMITS.library) throw new BackupError('This is too much for one backup file. Back up one lesson at a time instead.');
 
@@ -123,6 +141,28 @@ const rows = (body: Raw, key: string): Raw[] => {
   return value as Raw[];
 };
 
+const list = (row: Raw, key: string, most = 20_000): Raw[] => {
+  const value = row[key];
+  if (!Array.isArray(value) || value.length > most || value.some((entry) => !entry || typeof entry !== 'object')) throw bad(key);
+  return value as Raw[];
+};
+const maybe = (row: Raw, key: string) => (row[key] === null ? null : count(row, key));
+/** Newer fields are only there when someone used them. */
+const optional = <K extends string, V>(row: Raw, key: K, read: () => V) => (row[key] === undefined ? {} : { [key]: read() }) as { [P in K]?: V };
+
+const readPass = (row: Raw): Pass => ({ id: id(row, 'id'), name: text(row, 'name') });
+const readChecked = (row: Raw): Checked => ({ text: text(row, 'text'), at: count(row, 'at') });
+const readOrigin = (row: Raw): Origin => ({ itemId: id(row, 'itemId'), lineId: id(row, 'lineId'), at: maybe(row, 'at'), context: text(row, 'context') });
+const readLine = (row: Raw): Line => {
+  const words = text(row, 'text');
+  const marks = list(row, 'marks').map((mark) => {
+    const [from, to] = [count(mark, 'from'), count(mark, 'to')];
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from >= to || to > words.length) throw bad('marks');
+    return { id: id(mark, 'id'), from, to, ...optional(mark, 'itemId', () => id(mark, 'itemId')) };
+  });
+  return { id: id(row, 'id'), at: maybe(row, 'at'), text: words, checkedAt: maybe(row, 'checkedAt'), marks };
+};
+
 async function check(body: Raw, files: Record<string, Uint8Array>): Promise<Backup> {
   const media = new Map<string, Media>();
   for (const row of rows(body, 'media')) {
@@ -147,19 +187,36 @@ async function check(body: Raw, files: Record<string, Uint8Array>): Promise<Back
   const lessons = rows(body, 'lessons').map((row): Lesson => {
     const level = LEVELS.find((candidate) => candidate.id === row.level)?.id;
     if (!level || !languageIds.has(id(row, 'languageId')) || !Array.isArray(row.table)) throw bad('lessons');
-    return { ...base(row), languageId: row.languageId as string, title: text(row, 'title'), level, table: row.table as string[], sample: row.sample === true };
+    return {
+      ...base(row), languageId: row.languageId as string, title: text(row, 'title'), level, table: row.table as string[], sample: row.sample === true,
+      ...optional(row, 'about', () => text(row, 'about')),
+      ...optional(row, 'photos', () => list(row, 'photos', 500).map((photo) => refer(photo, IMAGE_TYPE))),
+      ...optional(row, 'passes', () => list(row, 'passes', 200).map(readPass)),
+      ...optional(row, 'speaker', () => text(row, 'speaker')),
+      ...optional(row, 'idea', () => id(row, 'idea')),
+    };
   });
   const lessonIds = new Set(lessons.map((lesson) => lesson.id));
   const items = rows(body, 'items').map((row): Item => {
-    if (!lessonIds.has(id(row, 'lessonId'))) throw bad('items');
+    if (!lessonIds.has(id(row, 'lessonId')) || (row.kind !== undefined && row.kind !== 'telling')) throw bad('items');
     return {
       ...base(row), lessonId: row.lessonId as string, order: count(row, 'order'),
       cue: text(row, 'cue'), expression: text(row, 'expression'), note: text(row, 'note'),
       image: row.image === null ? null : refer(row.image, IMAGE_TYPE),
       flagged: row.flagged === true, mainClipId: row.mainClipId === null ? null : id(row, 'mainClipId'),
       right: count(row, 'right'), missed: count(row, 'missed'),
+      ...optional(row, 'checked', () => (row.checked === null ? null : readChecked(row.checked as Raw))),
+      ...optional(row, 'kind', () => 'telling' as const),
+      ...optional(row, 'lines', () => list(row, 'lines').map(readLine)),
+      ...optional(row, 'stepId', () => id(row, 'stepId')),
+      ...optional(row, 'passId', () => id(row, 'passId')),
+      ...optional(row, 'origin', () => readOrigin(row.origin as Raw)),
     };
   });
+  // Another telling of a step means nothing without the step and the pass it belongs to.
+  const steps = new Map(items.filter((item) => !item.stepId).map((item) => [item.id, item.lessonId]));
+  const passes = new Set(lessons.flatMap((lesson) => (lesson.passes ?? []).map((pass) => `${lesson.id}/${pass.id}`)));
+  if (items.some((item) => !item.stepId !== !item.passId || (item.stepId && (steps.get(item.stepId) !== item.lessonId || !passes.has(`${item.lessonId}/${item.passId}`))))) throw bad('steps');
   const homes = new Map(items.map((item) => [item.id, item.lessonId]));
   const clips = rows(body, 'clips').map((row): Clip => {
     const source = (['recorded', 'imported', 'sample'] as const).find((candidate) => candidate === row.source);
@@ -184,7 +241,7 @@ export async function readBackup(bytes: Uint8Array): Promise<Backup> {
     throw new BackupError('That isn’t a Glean backup, or it is damaged. Choose a file ending in .glean.');
   }
   if (body?.format !== FORMAT) throw new BackupError('That isn’t a Glean backup, or it is damaged. Choose a file ending in .glean.');
-  if (body.version !== VERSION) throw new BackupError('This backup was made by a newer version of Glean. Update Glean, then try again.');
+  if (body.version !== 1 && body.version !== VERSION) throw new BackupError('This backup was made by a newer version of Glean. Update Glean, then try again.');
   return check(body, files);
 }
 
@@ -195,16 +252,19 @@ export interface Restored {
   updated: number;
   /** Items kept beside an existing one because their pictures differ. */
   copied: number;
+  /** What it did bring when that was no items at all: a language that has only been started, say. */
+  besides?: { languages: number; lessons: number; recordings: number };
 }
+
+export const restoreBackup = async (library: Library, bytes: Uint8Array): Promise<Restored> => merge(library, await readBackup(bytes));
 
 /**
  * Adds what is missing and takes the newer text of anything on both sides.
  * It never removes or replaces a picture or recording already on this device:
- * if the same id holds something different, the backup's version is added as a
- * separate copy. Copies get predictable ids, so restoring twice changes nothing.
+ * if the same id holds something different, the other version is added as a
+ * separate copy. Copies get predictable ids, so doing it twice changes nothing.
  */
-export async function restoreBackup(library: Library, bytes: Uint8Array): Promise<Restored> {
-  const backup = await readBackup(bytes);
+export async function merge(library: Library, backup: Backup, lasting = false): Promise<Restored> {
   const result: Restored = { added: 0, updated: 0, copied: 0 };
 
   const incoming = (ref: MediaRef | null) => (ref?.kind === 'blob' ? backup.media.get(ref.id)!.sha256 : (ref?.path ?? ''));
@@ -222,15 +282,29 @@ export async function restoreBackup(library: Library, bytes: Uint8Array): Promis
       if (ref.kind === 'asset') return ref;
       const { type, data } = backup.media.get(ref.id)!;
       const blobId = (await readOne('blobs', ref.id)) ? newId() : ref.id;
-      changes.push({ store: 'blobs', put: { id: blobId, type, data: data.slice().buffer as ArrayBuffer } });
+      // Another copy of a long recording is a lot to ask of a phone, so only where it's part of something larger.
+      const whole = data.byteLength === data.buffer.byteLength ? data : data.slice();
+      changes.push({ store: 'blobs', put: { id: blobId, type, data: whole.buffer as ArrayBuffer } });
       return { kind: 'blob', id: blobId };
     };
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((row) => [row.id, row]));
     const [languages, lessons, items, clips] = [byId(library.languages), byId(library.lessons), byId(library.items), byId(library.clips)];
     const newer = (theirs: { updatedAt: number }, mine?: { updatedAt: number }) => !mine || theirs.updatedAt > mine.updatedAt;
+    const clipsFor = new Map<string, Clip[]>();
+    for (const clip of backup.clips) clipsFor.set(clip.itemId, [...(clipsFor.get(clip.itemId) ?? []), clip]);
 
     for (const put of backup.languages) if (newer(put, languages.get(put.id))) changes.push({ store: 'languages', put });
-    for (const put of backup.lessons) if (newer(put, lessons.get(put.id))) changes.push({ store: 'lessons', put });
+    for (const lesson of backup.lessons) {
+      const mine = lessons.get(lesson.id);
+      const theirs = newer(lesson, mine);
+      // Pictures of the setting and ways of telling add up. Neither side loses one.
+      const known = new Set(await Promise.all((mine?.photos ?? []).map(existing)));
+      const photos = [...(mine?.photos ?? [])];
+      for (const photo of lesson.photos ?? []) if (!known.has(incoming(photo))) photos.push(await keep(photo));
+      const passes = [...(mine?.passes ?? []), ...(lesson.passes ?? []).filter((pass) => !mine?.passes?.some((other) => other.id === pass.id))];
+      if (!theirs && photos.length === (mine!.photos?.length ?? 0) && passes.length === (mine!.passes?.length ?? 0)) continue;
+      changes.push({ store: 'lessons', put: { ...(theirs ? lesson : mine!), ...(photos.length ? { photos } : {}), ...(passes.length ? { passes } : {}) } });
+    }
 
     for (const item of backup.items) {
       const mine = items.get(item.id);
@@ -254,7 +328,7 @@ export async function restoreBackup(library: Library, bytes: Uint8Array): Promis
     /** Returns where each of the item's recordings ended up. */
     async function addClips(item: Item, itemId: string, copy = false): Promise<Map<string, string>> {
       const placed = new Map<string, string>();
-      for (const clip of backup.clips.filter((candidate) => candidate.itemId === item.id)) {
+      for (const clip of clipsFor.get(item.id) ?? []) {
         const sound = incoming(clip.media);
         const mine = clips.get(clip.id);
         const same = !!mine && mine.itemId === itemId && (await existing(mine.media)) === sound;
@@ -265,7 +339,9 @@ export async function restoreBackup(library: Library, bytes: Uint8Array): Promis
       }
       return placed;
     }
+    const count = (store: Change['store']) => changes.filter((change) => change.store === store).length;
+    if (changes.length && !result.added && !result.updated && !result.copied) result.besides = { languages: count('languages'), lessons: count('lessons'), recordings: count('clips') };
     return changes;
-  });
+  }, lasting);
   return result;
 }

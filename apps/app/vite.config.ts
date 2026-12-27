@@ -55,12 +55,15 @@ function offline(): Plugin {
   };
 }
 
+/** The account API runs beside this one: `npm run dev:api`. It checks the host it was asked on, so that stays as it is. */
+const proxy = { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } };
+
 export default defineConfig({
   plugins: [svelte(), offline()],
   resolve: process.env.VITEST ? { conditions: ['browser'] } : {},
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, proxy },
   // Not the dev port: the built app's service worker would take over dev too.
-  preview: { port: 4173, strictPort: true },
+  preview: { port: 4173, strictPort: true, proxy },
   build: { target: 'es2022' },
   test: { include: ['tests/unit/**/*.test.ts'], setupFiles: ['tests/unit/setup.ts'] },
 });

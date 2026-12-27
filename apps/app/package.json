@@ -12,8 +12,9 @@
     "test:e2e": "vite build && playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/arimo": "^6.0.0",
+    "@fontsource-variable/hanken-grotesk": "^6.0.0",
     "@fontsource/andika": "^6.0.0",
+    "@fontsource/gentium": "^6.0.0",
     "@lucide/svelte": "^1.96.0",
     "fflate": "^0.8.4",
     "idb": "^8.0.4"

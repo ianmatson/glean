@@ -38,6 +38,11 @@ export async function verifySite(site, get) {
     assert.equal(health.status, 200)
     assert.equal(health.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await health.json(), { service: 'glean', status: 'ok' })
+    const session = await get('/api/auth/session')
+    assert.equal(session.status, 200)
+    assert.equal(session.headers.get('cache-control'), 'no-store')
+    assert.equal(session.headers.get('set-cookie'), null)
+    assert.deepEqual(await session.json(), { account: null })
     const missing = await get('/api/missing')
     assert.equal(missing.status, 404)
     assert.deepEqual(await missing.json(), { error: 'not_found' })
@@ -55,6 +60,15 @@ export async function verifyLive(site, retries = 0) {
   for (let attempt = 0; ; attempt++) {
     try {
       const count = await verifySite(site, get)
+      if (site === 'app') {
+        // Exercise the session lookup and D1 schema without sending mail,
+        // creating an account, or using anyone's credentials.
+        const expired = await get('/api/auth/session', {
+          headers: { Cookie: '__Host-glean-session=' + '0'.repeat(64) },
+        })
+        assert.equal(expired.status, 200, 'Account storage unavailable')
+        assert.ok((await expired.json()).account === null, 'Unexpected session')
+      }
       console.log('Verified ' + sites[site] + ' (' + count + ' assets and API routing)')
       return
     } catch (error) {

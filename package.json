@@ -11,11 +11,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "concurrently --kill-others --names app,site \"npm run dev:app\" \"npm run dev:marketing\"",
+    "dev": "concurrently --kill-others --names api,app,site \"npm run dev:api\" \"npm run dev:app\" \"npm run dev:marketing\"",
     "dev:app": "npm run dev -w @glean/app",
     "dev:marketing": "npm run dev -w @glean/marketing",
     "dev:api": "npm run dev -w @glean/api",
-    "offline": "npm run build:app && npm run preview -w @glean/app",
+    "offline": "npm run build:app && concurrently --kill-others --names api,app \"npm run dev:api\" \"npm run preview -w @glean/app\"",
     "check": "npm run check --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
@@ -24,6 +24,7 @@
     "build:marketing": "npm run build -w @glean/marketing",
     "check:workers": "wrangler deploy --dry-run -c infra/marketing.jsonc && wrangler deploy --dry-run -c infra/app.jsonc",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "test:outage": "node --test apps/app/tests/offline-worker.mjs",
     "test:workers": "node --test infra/*.test.mjs",
     "smoke": "node infra/smoke.mjs"
   },

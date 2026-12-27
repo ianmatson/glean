@@ -1,145 +1,102 @@
 <script lang="ts">
-  import { Archive, ArrowRight, Plus } from '@lucide/svelte';
-  import LevelGlyph from '../components/LevelGlyph.svelte';
-  import Picture from '../components/Picture.svelte';
-  import QuickListen from '../components/QuickListen.svelte';
-  import Wordmark from '../components/Wordmark.svelte';
+  import Again from '../components/Again.svelte';
+  import Blank from '../components/Blank.svelte';
+  import Choose from '../components/Choose.svelte';
+  import Glyph from '../components/Glyph.svelte';
+  import Languages from '../components/Languages.svelte';
+  import LessonCard from '../components/LessonCard.svelte';
+  import Rescue from '../components/Rescue.svelte';
+  import Start from '../components/Start.svelte';
   import { library } from '../lib/library.svelte';
-  import { attempt } from '../lib/notice.svelte';
-  import { offline } from '../lib/offline.svelte';
-  import { lessonPath } from '../lib/route.svelte';
-  import { SAMPLE_LESSON } from '../lib/sample';
-  import { LEVELS, levelOf, type Level } from '../lib/types';
+  import { prefs } from '../lib/prefs.svelte';
+  import { libraryPath } from '../lib/route.svelte';
+  import { LEVELS, levelOf, type Language, type Level } from '../lib/types';
 
-  let { missing = false }: { missing?: boolean } = $props();
-  let filter = $state<Level | 'all'>('all');
-
-  const shown = $derived(library.lessons.filter((lesson) => filter === 'all' || lesson.level === filter).sort((a, b) => b.updatedAt - a.updatedAt));
-  // Your own languages first, the sample last.
-  const groups = $derived(
-    [...library.languages].sort((a, b) => Number(a.sample) - Number(b.sample) || a.name.localeCompare(b.name))
-      .map((language) => ({ language, lessons: shown.filter((lesson) => lesson.languageId === language.id) }))
-      .filter((group) => group.lessons.length),
-  );
-
-  const firstTime = $derived(library.lessons.every((lesson) => lesson.sample));
-
-  function summary(lessonId: string) {
-    const items = library.itemsOf(lessonId);
-    const sounds = items.filter((item) => library.mainClip(item)).length;
-    const flagged = items.filter((item) => item.flagged).length;
-    if (!items.length) return 'Nothing added yet';
-    return [`${items.length} ${items.length === 1 ? 'item' : 'items'}`, `${sounds} with sound`, flagged && `${flagged} difficult`].filter(Boolean).join(', ');
-  }
+  let { language }: { language: Language } = $props();
+  let level = $state<Level | 'all'>('all');
+  const lessons = $derived(library.lessonsOf(language.id));
+  const last = $derived(lessons.find((lesson) => lesson.id === prefs.current.opened[language.id]) ?? lessons[0]);
+  const shown = $derived(lessons.filter((lesson) => level === 'all' || lesson.level === level));
+  const kinds = $derived(LEVELS.filter((entry) => lessons.some((lesson) => lesson.level === entry.id)));
+  const flagged = $derived(lessons.flatMap((lesson) => library.itemsOf(lesson.id).filter((item) => item.flagged && item.kind !== 'telling')));
+  const ready = $derived(library.heard(flagged).length);
 </script>
 
-<header class="wrap"><Wordmark /><a class="btn plain" href="#/backup"><Archive />Backup</a></header>
-
 <main class="wrap">
-  <div class="top">
-    <div class="intro">
-      <h1 tabindex="-1">Your lessons</h1>
-      <p>Prepare some pictures, sit down with a speaker, then review what you heard.</p>
-      <a class="btn main" href="#/new"><Plus />New lesson</a>
+  <h1 tabindex="-1"><Languages {language} /></h1>
+  <Rescue />
+
+  {#if last}
+    <div class="lead">
+      {#key last.id}<Again lesson={last} />{/key}
+      <section class={['marked', { none: !flagged.length }]} aria-labelledby="marked">
+        {#if flagged.length}
+          <a class="all" href={libraryPath({ show: 'bookmarked' })}><span class="many nums">{flagged.length}</span><h2 id="marked">{flagged.length === 1 ? 'bookmark' : 'bookmarks'} to come back to</h2></a>
+          {#if ready}
+            <div class="go">
+              {#each [['quiz', 'Quiz'], ['review', 'Review'], ['listen', 'Listen']] as const as [activity, name] (activity)}
+                <a href={libraryPath({ show: 'bookmarked' }, activity)}><span><Glyph name={activity} size={26} /></span>{name}</a>
+              {/each}
+            </div>
+          {:else}<a class="btn" href={libraryPath({ show: 'bookmarked' }, 'record')}>Record {flagged.length === 1 ? 'it' : 'them'}</a>{/if}
+        {:else}
+          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M6.5 4.2h11a1.3 1.3 0 0 1 1.3 1.3v14.1a.9.9 0 0 1-1.42.73L12 16.4l-5.38 3.93a.9.9 0 0 1-1.42-.73V5.5a1.3 1.3 0 0 1 1.3-1.3Z" /></svg>
+          <h2 id="marked">Nothing bookmarked</h2>
+          <p>Mark what you don’t know yet. It gathers here, from every lesson, ready to practice.</p>
+        {/if}
+      </section>
     </div>
-    <QuickListen />
-  </div>
 
-  {#if missing}<p class="gone" role="status">That lesson isn’t on this device.</p>{/if}
-  <div class="filters" role="group" aria-label="Show">
-    <button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
-    {#each LEVELS as level (level.id)}<button aria-pressed={filter === level.id} onclick={() => (filter = level.id)}>{level.name}</button>{/each}
-  </div>
-
-  {#each groups as { language, lessons } (language.id)}
-    <section aria-labelledby="language-{language.id}">
-      <h2 id="language-{language.id}">{language.name}{#if language.sample}<span>Sample</span>{/if}</h2>
-      <ul>
-        {#each lessons as lesson (lesson.id)}
-          {const pictures = $derived(library.itemsOf(lesson.id).slice(0, 6))}
-          <li>
-            <a class="lesson" href={lessonPath(lesson.id, pictures.length > 1 ? 'interact' : 'prepare')}>
-              <span class="about">
-                <b class="words">{lesson.title}</b>
-                <span>{levelOf(lesson.level).name}. {summary(lesson.id)}</span>
-              </span>
-              <span class="strip" aria-hidden="true">
-                {#each pictures as item (item.id)}<span class="thumb"><Picture {item} /></span>{:else}<span class="thumb blank"><Plus size={26} strokeWidth={1.5} /></span>{/each}
-              </span>
-              <span class="go"><ArrowRight /><span>{pictures.length > 1 ? 'Open' : 'Prepare'}</span></span>
-            </a>
-          </li>
-        {/each}
-      </ul>
+    <section class="lessons" aria-labelledby="lessons">
+      <div class="head">
+        <h2 id="lessons">Lessons</h2>
+        {#if kinds.length > 1}<Choose label="Show" value={level} options={[{ value: 'all', label: 'All' }, ...kinds.map((entry) => ({ value: entry.id, label: entry.name }))]} onchange={(value) => (level = value)} />{/if}
+      </div>
+      {#if shown.length}<ul>{#each shown as lesson, n (lesson.id)}<li><LessonCard {lesson} {n} /></li>{/each}</ul>
+      {:else if level !== 'all'}<Blank title="No {levelOf(level).name.toLowerCase()} yet">{levelOf(level).blurb}</Blank>{/if}
     </section>
   {:else}
-    <div class="empty">
-      {#if filter !== 'all'}<LevelGlyph level={filter} />{/if}
-      <h2>{filter === 'all' ? 'No lessons yet' : `No ${levelOf(filter).name.toLowerCase()} yet`}</h2>
-      <p>{filter === 'all' ? 'Start with two pictures of things you see every day.' : levelOf(filter).blurb}</p>
-    </div>
-  {/each}
-
-  {#if firstTime && filter === 'all'}
-    <ol class="steps">
-      <li><b>1</b>Prepare. Two pictures are enough to begin.</li>
-      <li><b>2</b>Interact. Listen, point and add more. Record when you’re both ready.</li>
-      <li><b>3</b>Review. Hear the voice again and find the picture.</li>
-    </ol>
+    <p class="start">Where would you like to start?</p>
+    <Start {language} />
   {/if}
-  {#if !library.lesson(SAMPLE_LESSON)}<button class="btn plain sample" onclick={() => attempt(() => library.restoreSample())}>Bring back the sample lesson</button>{/if}
 </main>
 
-<footer class="wrap">
-  <p>
-    {#if offline.status === 'ready'}Glean is saved on this device and opens without a connection.
-    {:else if offline.status === 'saving'}Saving Glean for use without a connection…
-    {:else if offline.status === 'failed'}Glean couldn’t be saved for offline use. Reload while connected to try again.
-    {:else}Your lessons are kept in this browser.{/if}
-  </p>
-  <p class="links"><a href="/animals/credits.txt" target="_blank" rel="noopener">Sample credits</a><a href="/licenses.txt" target="_blank" rel="noopener">Licenses</a></p>
-</footer>
-
 <style>
-  header { display: flex; justify-content: space-between; align-items: center; padding-top: calc(14px + env(safe-area-inset-top)); }
-  main { flex: 1; padding-block: clamp(20px, 5vh, 56px) 56px; display: grid; gap: clamp(28px, 5vw, 48px); align-content: start; }
-  .top { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px clamp(28px, 7vw, 104px); }
-  .intro { display: grid; gap: 18px; align-content: start; justify-items: start; }
-  .intro p { max-width: 30ch; font-size: 1.1875rem; }
-  .intro .btn { margin-top: 10px; }
-  .filters { display: flex; gap: clamp(20px, 4vw, 40px); border-bottom: 1px solid var(--ink); }
-  .filters button { min-height: 48px; padding: 0; border: 0; border-bottom: 5px solid transparent; background: none; font-weight: 500; }
-  .filters [aria-pressed='true'] { border-color: var(--ink); font-weight: 700; }
-  @media (hover: hover) { .filters button:hover { border-color: var(--hair); } .filters [aria-pressed='true']:hover { border-color: var(--ink); } }
-  section { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 10fr); gap: 4px clamp(12px, 2vw, 28px); }
-  h2 { padding-top: 20px; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
-  h2 span { display: block; font-weight: 400; color: var(--ink-soft); }
-  .lesson { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) auto; align-items: center; gap: 14px clamp(16px, 3vw, 36px); padding-block: 18px; text-decoration: none; }
-  li + li .lesson { border-top: 1px solid var(--hair); }
-  .strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-  .thumb { container-type: inline-size; aspect-ratio: 1; overflow: hidden; background: var(--shade); }
-  .blank { display: grid; place-content: center; }
-  .about { display: grid; gap: 4px; font-size: 0.9375rem; color: var(--ink-soft); }
-  .about b { font-size: 1.625rem; font-weight: 500; line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
-  .go { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; font-size: 0.875rem; font-weight: 500; }
-  .go :global(svg) { width: 48px; height: 48px; padding: 14px; border-radius: 50%; background: var(--ink); color: var(--paper); }
-  .lesson:hover .go :global(svg) { background: var(--ink-lift); }
-  .empty { display: grid; gap: 10px; justify-items: start; padding-block: 20px; }
-  .empty h2 { padding: 0; font-size: 1.625rem; font-weight: 500; }
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px clamp(16px, 3vw, 36px); }
-  .steps li { padding-top: 8px; border-top: 1px solid var(--ink); }
-  .steps b { display: block; margin-bottom: 4px; }
-  .sample { justify-self: start; text-decoration: underline; text-underline-offset: 0.22em; }
-  .gone { padding: 12px 0; border-block: 1.5px solid var(--ink); }
-  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding-block: 16px calc(20px + env(safe-area-inset-bottom)); color: var(--ink-soft); font-size: 0.9375rem; }
-  .links { display: flex; gap: 20px; }
-  footer p, footer a { padding-block: 6px; }
-  @media (max-width: 760px) {
-    .top, section { grid-template-columns: minmax(0, 1fr); }
-    .steps { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-    .intro { gap: 12px; }
-    h2 { padding-top: 0; }
-    .lesson { grid-template-columns: minmax(0, 1fr) auto; }
-    .strip { grid-column: 1 / -1; order: 3; }
+  main { display: grid; gap: 28px; align-content: start; padding-block: clamp(20px, 4vh, 40px) 80px; }
+  h1 { font-size: clamp(2.5rem, 1.6rem + 4.2vw, 4.5rem); line-height: 1; letter-spacing: -0.044em; }
+  .lead { display: grid; grid-template-columns: minmax(0, 1fr) clamp(248px, 25%, 296px); gap: 20px; }
+  .marked { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding: 26px; border-radius: 28px; background: var(--gold); }
+  .none { justify-content: flex-end; gap: 6px; background: var(--sunken); }
+  .none p { color: var(--ink-2); }
+  .none svg { margin: -2px 0 auto -8px; fill: var(--gold); }
+  .all { display: grid; text-decoration: none; }
+  .many { font-size: 5.5rem; font-weight: 600; line-height: 0.9; letter-spacing: -0.06em; margin-left: -0.02em; }
+  .marked h2 { max-width: 12ch; }
+  .none h2 { max-width: none; }
+  .go { display: flex; justify-content: space-between; }
+  .go a { display: grid; justify-items: center; gap: 7px; font-size: min(0.9375rem, 20px); font-weight: 550; text-decoration: none; }
+  .go span { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--ink); color: var(--gold); transition: scale 0.14s ease-out; }
+  .go a:active span { scale: 0.95; }
+  .marked .btn { background: var(--ink); color: var(--paper); }
+  .lessons { padding-top: 20px; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  .head h2 { font-size: 1.5rem; letter-spacing: -0.026em; }
+  ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 32px 20px; }
+  .start { margin-top: -14px; font-size: 1.25rem; color: var(--ink-2); }
+  @media (hover: hover) { .go a:hover span { background: var(--ink-hover); } }
+  @media (max-width: 900px) {
+    .lead { grid-template-columns: minmax(0, 1fr); }
+    .marked:not(.none) { flex-direction: row; align-items: center; }
+    .all { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; }
+    .many { font-size: 4rem; }
+    .go { gap: 20px; }
+  }
+  @media (max-width: 699px) {
+    main { gap: 18px; padding-bottom: 120px; }
+    .marked { padding: 22px; }
+    .marked:not(.none) { flex-direction: column; align-items: stretch; gap: 18px; }
+    .go { justify-content: space-around; }
+    ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+    ul :global(.cover) { border-radius: 16px; }
   }
 </style>

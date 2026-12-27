@@ -1,17 +1,55 @@
-import { commit, readAll, readOne, type Change, type Stores } from './db';
+import { commit, libraryName, readAll, readOne, readRows, type Change, type Stores } from './db';
 import { releaseMedia } from './media';
-import { sampleChanges } from './sample';
-import type { Clip, ClipSource, Item, Language, Lesson, Level, StoredBlob } from './types';
+import { missingSample, SAMPLE_LESSON, SAMPLE_LESSONS } from './sample';
+import { linesOf } from './transcript';
+import { isChecked, type Clip, type ClipSource, type Item, type Language, type Lesson, type Level, type Line, type MediaRef, type Origin, type StoredBlob } from './types';
 
 type Listed = 'languages' | 'lessons' | 'items' | 'clips';
 const LISTED: Listed[] = ['languages', 'lessons', 'items', 'clips'];
+type Gone = { [K in Listed]?: Stores[K][] };
+export type Undo = () => Promise<void>;
 
-export const newId = () => crypto.randomUUID();
+export const newId = (): string => crypto.randomUUID();
+/** The same on every device, so two halves of a routine meet when a backup is restored. */
+export const tellingId = (stepId: string, passId: string) => `${stepId}-${passId}`;
 const stamp = () => ({ createdAt: Date.now(), updatedAt: Date.now() });
 
 /** Bytes, not Blob objects: every IndexedDB implementation stores these reliably. */
 async function toStored(blob: Blob): Promise<StoredBlob> {
   return { id: newId(), type: blob.type, data: await blob.arrayBuffer() };
+}
+
+function group<T>(rows: readonly T[], key: (row: T) => string, order: (a: T, b: T) => number): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = groups.get(key(row));
+    if (list) list.push(row);
+    else groups.set(key(row), [row]);
+  }
+  for (const list of groups.values()) list.sort(order);
+  return groups;
+}
+
+const FIRST_TITLE: Record<Level, string> = { words: 'First words', routines: 'A routine', stories: 'A story' };
+
+export interface NewItem {
+  cue?: string;
+  expression?: string;
+  image?: Blob;
+  onTable?: boolean;
+  flagged?: boolean;
+  /** Another way of telling this step. */
+  stepId?: string;
+  passId?: string;
+  origin?: Origin;
+}
+
+export interface Progress {
+  items: number;
+  recorded: number;
+  written: number;
+  checked: number;
+  flagged: number;
 }
 
 /** The whole library in memory, minus media bytes. IndexedDB is the source of truth. */
@@ -22,24 +60,28 @@ export class Library {
   items = $state.raw<Item[]>([]);
   clips = $state.raw<Clip[]>([]);
 
-  #queue: Promise<unknown> = Promise.resolve();
-  #channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('glean-library');
+  // Thousands of items stay quick because nothing has to search the whole list.
+  #lessonById = $derived(new Map(this.lessons.map((row) => [row.id, row])));
+  #itemById = $derived(new Map(this.items.map((row) => [row.id, row])));
+  #itemsByLesson = $derived(group(this.items, (item) => item.lessonId, (a, b) => a.order - b.order || a.createdAt - b.createdAt));
+  #clipsByItem = $derived(group(this.clips, (clip) => clip.itemId, (a, b) => b.createdAt - a.createdAt));
+  #tellingOf = $derived(new Map(this.items.flatMap((item) => (item.stepId ? [[`${item.stepId}/${item.passId}`, item] as const] : []))));
 
-  constructor() {
-    if (this.#channel) this.#channel.onmessage = () => void this.#serial(() => this.#read());
-  }
+  #queue: Promise<unknown> = Promise.resolve();
+  #channel: BroadcastChannel | null = null;
 
   async load() {
+    // Tabs with the same library open keep each other in step. No other one hears of it.
+    this.#channel ??= typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`${libraryName()}-library`);
+    if (this.#channel) this.#channel.onmessage = () => void this.#serial(() => this.#read());
     await this.#serial(async () => {
-      if (!(await readOne('meta', 'sample-added'))) await commit(sampleChanges());
       await this.#read();
       this.ready = true;
     });
   }
 
   async #read() {
-    const [languages, lessons, items, clips] = await Promise.all([readAll('languages'), readAll('lessons'), readAll('items'), readAll('clips')]);
-    Object.assign(this, { languages, lessons, items, clips });
+    Object.assign(this, await readRows());
   }
 
   /** One write at a time, so a change is always built on the one before it. */
@@ -49,11 +91,16 @@ export class Library {
     return next;
   }
 
-  write(build: () => Change[] | Promise<Change[]>): Promise<void> {
+  /** Waits until everything asked for so far has been written down, or has failed to be. */
+  async settled() {
+    for (let last; last !== this.#queue; ) await (last = this.#queue);
+  }
+
+  write(build: () => Change[] | Promise<Change[]>, lasting = false): Promise<void> {
     return this.#serial(async () => {
       const changes = await build();
       if (!changes.length) return;
-      await commit(changes); // memory only changes once the disk has
+      await commit(changes, lasting); // memory only changes once the disk has
       for (const name of LISTED) {
         const relevant = changes.filter((change) => change.store === name);
         if (!relevant.length) continue;
@@ -70,88 +117,226 @@ export class Library {
 
   // Reading
 
-  lesson = (id: string) => this.lessons.find((lesson) => lesson.id === id);
+  lesson = (id: string) => this.#lessonById.get(id);
   language = (id: string) => this.languages.find((language) => language.id === id);
-  itemsOf = (lessonId: string) => this.items.filter((item) => item.lessonId === lessonId).sort((a, b) => a.order - b.order);
+  item = (id: string | undefined) => (id ? this.#itemById.get(id) : undefined);
+  /** Newest work first. */
+  lessonsOf = (languageId: string) => this.lessons.filter((lesson) => lesson.languageId === languageId).sort((a, b) => b.updatedAt - a.updatedAt);
+  /** Everything in a lesson, in order, whatever it is. */
+  itemsOf = (lessonId: string) => this.#itemsByLesson.get(lessonId) ?? [];
+  /** The pictures and expressions themselves: not other tellings of a step, story recordings or words kept from them. */
+  cardsOf = (lessonId: string) => this.itemsOf(lessonId).filter((item) => !item.stepId && !item.origin && item.kind !== 'telling');
+  tellingsOf = (lessonId: string) => this.itemsOf(lessonId).filter((item) => item.kind === 'telling');
+  keptFrom = (lessonId: string) => this.itemsOf(lessonId).filter((item) => !!item.origin);
+  /** How a step was told in one pass. The first pass is the step itself. */
+  told = (step: Item, passId: string) => (passId ? this.#tellingOf.get(`${step.id}/${passId}`) : step);
   /** Newest first. */
-  clipsOf = (itemId: string) => this.clips.filter((clip) => clip.itemId === itemId).sort((a, b) => b.createdAt - a.createdAt);
+  clipsOf = (itemId: string) => this.#clipsByItem.get(itemId) ?? [];
   mainClip = (item: Item) => {
     const clips = this.clipsOf(item.id);
     return clips.find((clip) => clip.id === item.mainClipId) ?? clips[0];
   };
+  /** A step told another way still shows the step. */
+  pictureOf = (item: Item): MediaRef | null => item.image ?? this.item(item.stepId)?.image ?? null;
+  cueOf = (item: Item): string => item.cue || this.item(item.stepId)?.cue || '';
+  passOf = (item: Item) => (item.passId ? this.lesson(item.lessonId)?.passes?.find((pass) => pass.id === item.passId)?.name : undefined);
+  /** Whatever can be practiced on its own: story recordings have their own place. */
+  heard = (items: readonly Item[]) => items.filter((item) => item.kind !== 'telling' && this.#clipsByItem.has(item.id));
 
-  // Lessons
+  progress = (lessonId: string): Progress => {
+    const items = this.itemsOf(lessonId).filter((item) => item.kind !== 'telling' && (!item.stepId || this.#clipsByItem.has(item.id) || item.expression));
+    const count = (test: (item: Item) => boolean) => items.reduce((sum, item) => sum + Number(test(item)), 0);
+    return { items: items.length, recorded: count((item) => this.#clipsByItem.has(item.id)), written: count((item) => !!item.expression), checked: count(isChecked), flagged: count((item) => item.flagged) };
+  };
 
-  async createLesson(input: { language: string; title: string; level: Level }): Promise<string> {
-    const id = newId();
-    const name = input.language.trim();
+  // Languages
+
+  async createLanguage(name: string): Promise<string> {
+    let id = newId();
     await this.write(() => {
-      const existing = this.languages.find((language) => !language.sample && language.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-      const language: Language = existing ?? { id: newId(), name, sample: false, ...stamp() };
-      const lesson: Lesson = { id, languageId: language.id, title: input.title.trim() || 'First pictures', level: input.level, table: [], sample: false, ...stamp() };
-      return [...(existing ? [] : [{ store: 'languages', put: language } as Change]), { store: 'lessons', put: lesson }];
+      const existing = this.#named(name);
+      if (existing) id = existing.id;
+      return existing ? [] : [{ store: 'languages', put: { id, name: name.trim(), sample: false, ...stamp() } }];
     });
-    void navigator.storage?.persist?.().catch(() => {});
+    this.#persist();
     return id;
   }
 
-  updateLesson(id: string, patch: (lesson: Lesson) => Partial<Pick<Lesson, 'title' | 'level' | 'table'>>) {
+  #named = (name: string) => this.languages.find((language) => !language.sample && language.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+
+  renameLanguage(id: string, name: string) {
+    return this.write(() => {
+      const language = this.language(id);
+      return language && name.trim() ? [{ store: 'languages', put: { ...language, name: name.trim(), updatedAt: Date.now() } }] : [];
+    });
+  }
+
+  deleteLanguage(id: string): Promise<Undo> {
+    return this.#discard(() => {
+      const language = this.language(id);
+      if (!language) return null;
+      const lessons = this.lessonsOf(id);
+      const items = lessons.flatMap((lesson) => this.itemsOf(lesson.id));
+      return { gone: { languages: [language], lessons, items, clips: items.flatMap((item) => this.clipsOf(item.id)) } };
+    });
+  }
+
+  /** Asks the browser not to clear the library when space runs low. */
+  #persist() {
+    void globalThis.navigator?.storage?.persist?.().catch(() => {});
+  }
+
+  // Lessons
+
+  async createLesson(input: { language?: string; languageId?: string; title?: string; level: Level; idea?: string; about?: string; cues?: { cue: string; expression?: string }[] }): Promise<string> {
+    const id = newId();
+    await this.write(() => {
+      const existing = input.languageId ? this.language(input.languageId) : this.#named(input.language ?? '');
+      const language: Language = existing ?? { id: newId(), name: input.language!.trim(), sample: false, ...stamp() };
+      const lesson: Lesson = { id, languageId: language.id, title: input.title?.trim() || FIRST_TITLE[input.level], level: input.level, table: [], sample: false, ...stamp() };
+      if (input.idea) lesson.idea = input.idea;
+      if (input.about?.trim()) lesson.about = input.about.trim();
+      return [
+        ...(existing ? [] : [{ store: 'languages', put: language } as Change]),
+        { store: 'lessons', put: lesson },
+        ...(input.cues ?? []).map(({ cue, expression = '' }, order): Change => ({ store: 'items', put: this.#blank(newId(), id, order, { cue, expression }) })),
+      ];
+    });
+    this.#persist();
+    return id;
+  }
+
+  updateLesson(id: string, patch: (lesson: Lesson) => Partial<Pick<Lesson, 'title' | 'level' | 'table' | 'about' | 'speaker' | 'passes'>>) {
     return this.write(() => {
       const lesson = this.lesson(id);
       return lesson ? [{ store: 'lessons', put: { ...lesson, ...patch(lesson), updatedAt: Date.now() } }] : [];
     });
   }
 
-  deleteLesson(id: string) {
-    return this.write(() => {
+  deleteLesson(id: string): Promise<Undo> {
+    return this.#discard(() => {
       const lesson = this.lesson(id);
-      if (!lesson) return [];
-      const lastOne = !this.lessons.some((other) => other.id !== id && other.languageId === lesson.languageId);
+      if (!lesson) return null;
+      const items = this.itemsOf(id);
+      // A language someone is learning outlives its lessons. The sample doesn't.
+      const lastSample = lesson.sample && !this.lessons.some((other) => other.id !== id && other.languageId === lesson.languageId);
+      const language = this.language(lesson.languageId);
+      return { gone: { lessons: [lesson], items, clips: items.flatMap((item) => this.clipsOf(item.id)), languages: lastSample && language ? [language] : [] } };
+    });
+  }
+
+  /** Opens the sample as it was left, adding it only when it isn't there. */
+  async openSample(): Promise<string> {
+    // The second set comes along the first time. After that, someone may have deleted it on purpose.
+    await this.write(async () => missingSample(this.lessons, this.languages, (await readOne('meta', 'sample-added')) ? [SAMPLE_LESSON] : SAMPLE_LESSONS));
+    return SAMPLE_LESSON;
+  }
+
+  /** Brings back every sample lesson that was deleted. */
+  restoreSample() {
+    return this.write(() => missingSample(this.lessons, this.languages));
+  }
+
+  async addPhoto(lessonId: string, image: Blob) {
+    const picture = await toStored(image);
+    await this.write(() => {
+      const lesson = this.lesson(lessonId);
+      if (!lesson) throw new Error('This lesson no longer exists.');
       return [
-        { store: 'lessons', remove: id },
-        ...(lastOne ? [{ store: 'languages', remove: lesson.languageId } as Change] : []),
-        ...this.itemsOf(id).flatMap((item) => this.#removeItem(item)),
+        { store: 'blobs', put: picture },
+        { store: 'lessons', put: { ...lesson, photos: [...(lesson.photos ?? []), { kind: 'blob', id: picture.id }], updatedAt: Date.now() } },
       ];
     });
   }
 
-  restoreSample() {
-    return this.write(() => sampleChanges());
+  removePhoto(lessonId: string, index: number): Promise<Undo> {
+    return this.#discard(() => {
+      const lesson = this.lesson(lessonId);
+      const photo = lesson?.photos?.[index];
+      if (!lesson || !photo) return null;
+      return {
+        gone: {},
+        media: [photo],
+        put: [{ store: 'lessons', put: { ...lesson, photos: lesson.photos!.toSpliced(index, 1), updatedAt: Date.now() } }],
+        back: () => {
+          const now = this.lesson(lessonId);
+          if (!now) throw new Error('This lesson no longer exists.');
+          return [{ store: 'lessons', put: { ...now, photos: (now.photos ?? []).toSpliced(index, 0, photo) } }];
+        },
+      };
+    });
   }
 
   // Items
 
-  async addItem(lessonId: string, input: { cue?: string; expression?: string; image?: Blob; onTable?: boolean }): Promise<string> {
-    const id = newId();
+  #blank(id: string, lessonId: string, order: number, input: NewItem, picture: StoredBlob | null = null): Item {
+    const item: Item = {
+      id, lessonId, order, cue: input.cue?.trim() ?? '', expression: input.expression?.trim() ?? '', note: '',
+      image: picture && { kind: 'blob', id: picture.id },
+      flagged: input.flagged ?? false, mainClipId: null, right: 0, missed: 0, ...stamp(),
+    };
+    if (input.stepId) Object.assign(item, { stepId: input.stepId, passId: input.passId });
+    if (input.origin) item.origin = input.origin;
+    return item;
+  }
+
+  #nextOrder = (lessonId: string) => (this.itemsOf(lessonId).at(-1)?.order ?? -1) + 1;
+
+  async addItem(lessonId: string, input: NewItem): Promise<string> {
+    const id = input.stepId ? tellingId(input.stepId, input.passId!) : newId();
     const picture = input.image ? await toStored(input.image) : null;
     await this.write(() => {
       const lesson = this.lesson(lessonId);
       if (!lesson) throw new Error('This lesson no longer exists.');
-      const item: Item = {
-        id, lessonId, order: (this.itemsOf(lessonId).at(-1)?.order ?? -1) + 1,
-        cue: input.cue?.trim() ?? '', expression: input.expression?.trim() ?? '', note: '',
-        image: picture && { kind: 'blob', id: picture.id },
-        flagged: false, mainClipId: null, right: 0, missed: 0, ...stamp(),
-      };
-      const changes: Change[] = [{ store: 'items', put: item }];
+      if (this.item(id)) return [];
+      const order = this.item(input.stepId)?.order ?? this.#nextOrder(lessonId);
+      const changes: Change[] = [{ store: 'items', put: this.#blank(id, lessonId, order, input, picture) }];
       if (picture) changes.push({ store: 'blobs', put: picture });
-      if (input.onTable) changes.push({ store: 'lessons', put: { ...lesson, table: [...lesson.table, id], updatedAt: Date.now() } });
+      changes.push({ store: 'lessons', put: { ...lesson, table: input.onTable ? [...lesson.table, id] : lesson.table, updatedAt: Date.now() } });
       return changes;
     });
     return id;
   }
 
-  updateItem(id: string, patch: (item: Item) => Partial<Pick<Item, 'cue' | 'expression' | 'note' | 'flagged' | 'mainClipId' | 'right' | 'missed'>>) {
+  /** A whole pasted list at once: all of it is kept, or none. */
+  async addList(lessonId: string, list: { cue: string; expression: string }[]): Promise<string[]> {
+    const ids = list.map(newId);
+    await this.write(() => {
+      const lesson = this.lesson(lessonId);
+      if (!lesson) throw new Error('This lesson no longer exists.');
+      const first = this.#nextOrder(lessonId);
+      return [
+        ...list.map((entry, i): Change => ({ store: 'items', put: this.#blank(ids[i]!, lessonId, first + i, entry) })),
+        { store: 'lessons', put: { ...lesson, updatedAt: Date.now() } },
+      ];
+    });
+    return ids;
+  }
+
+  updateItem(id: string, patch: (item: Item) => Partial<Pick<Item, 'cue' | 'expression' | 'note' | 'flagged' | 'mainClipId' | 'right' | 'missed' | 'lines'>>) {
     return this.write(() => {
-      const item = this.items.find((candidate) => candidate.id === id);
-      return item ? [{ store: 'items', put: { ...item, ...patch(item), updatedAt: Date.now() } }] : [];
+      const item = this.item(id);
+      if (!item) return [];
+      const next = { ...item, ...patch(item), updatedAt: Date.now() };
+      // What a speaker confirmed was the old wording.
+      if (next.expression !== item.expression && item.checked) next.checked = null;
+      return [{ store: 'items', put: next }];
+    });
+  }
+
+  /** Records, or takes back, that a speaker confirmed exactly what is written. */
+  check(id: string, right: boolean) {
+    return this.write(() => {
+      const item = this.item(id);
+      if (!item || (right && !item.expression)) return [];
+      return [{ store: 'items', put: { ...item, checked: right ? { text: item.expression, at: Date.now() } : null, updatedAt: Date.now() } }];
     });
   }
 
   async setPicture(id: string, image: Blob) {
     const picture = await toStored(image);
     await this.write(() => {
-      const item = this.items.find((candidate) => candidate.id === id);
+      const item = this.item(id);
       if (!item) return [];
       return [
         { store: 'items', put: { ...item, image: { kind: 'blob', id: picture.id }, updatedAt: Date.now() } },
@@ -164,37 +349,152 @@ export class Library {
   /** Moves an item past its neighbour, renumbering in case a restore left ties. */
   moveItem(id: string, by: -1 | 1) {
     return this.write(() => {
-      const item = this.items.find((candidate) => candidate.id === id);
+      const item = this.item(id);
       if (!item) return [];
-      const siblings = this.itemsOf(item.lessonId);
+      const siblings = this.#row(item);
       const from = siblings.indexOf(item);
       if (!siblings[from + by]) return [];
-      siblings.splice(from + by, 0, ...siblings.splice(from, 1));
-      return siblings.flatMap((sibling, order): Change[] => (sibling.order === order ? [] : [{ store: 'items', put: { ...sibling, order, updatedAt: Date.now() } }]));
+      return this.#number(siblings.toSpliced(from, 1).toSpliced(from + by, 0, item));
     });
   }
 
-  deleteItem(id: string) {
+  /** Puts a lesson's cards in the order given. Any left out keep their place at the end. */
+  reorder(lessonId: string, ids: readonly string[]) {
     return this.write(() => {
-      const item = this.items.find((candidate) => candidate.id === id);
-      const lesson = item && this.lesson(item.lessonId);
-      if (!item || !lesson) return [];
-      return [...this.#removeItem(item), { store: 'lessons', put: { ...lesson, table: lesson.table.filter((other) => other !== id), updatedAt: Date.now() } }];
+      const cards = this.cardsOf(lessonId);
+      const wanted = ids.map((id) => cards.find((card) => card.id === id)).filter((card) => !!card);
+      return this.#number([...wanted, ...cards.filter((card) => !ids.includes(card.id))]);
     });
   }
 
+  #row = (item: Item) => (item.origin ? this.keptFrom(item.lessonId) : item.kind ? this.tellingsOf(item.lessonId) : this.cardsOf(item.lessonId));
+
+  /** Other tellings of a step travel with it. */
+  #number = (row: Item[]): Change[] =>
+    row.flatMap((item, order) =>
+      [item, ...this.itemsOf(item.lessonId).filter((other) => other.stepId === item.id)].flatMap((entry): Change[] => (entry.order === order ? [] : [{ store: 'items', put: { ...entry, order, updatedAt: Date.now() } }])),
+    );
+
+  deleteItem(id: string): Promise<Undo> {
+    return this.#discard(() => {
+      const item = this.item(id);
+      const lesson = item && this.lesson(item.lessonId);
+      if (!item || !lesson) return null;
+      const items = [item, ...this.itemsOf(lesson.id).filter((other) => other.stepId === id)];
+      const onTable = lesson.table.includes(id);
+      return {
+        gone: { items, clips: items.flatMap((entry) => this.clipsOf(entry.id)) },
+        put: onTable ? [{ store: 'lessons', put: { ...lesson, table: lesson.table.filter((other) => other !== id), updatedAt: Date.now() } }] : [],
+        back: () => {
+          const now = this.lesson(lesson.id);
+          if (!now) throw new Error('This lesson no longer exists.');
+          return onTable && !now.table.includes(id) ? [{ store: 'lessons', put: { ...now, table: [...now.table, id] } }] : [];
+        },
+      };
+    });
+  }
+
+  /** Counts a practice answer. It says nothing about whether the writing is right. */
   answer(id: string, right: boolean) {
     return this.updateItem(id, (item) => (right ? { right: item.right + 1 } : { missed: item.missed + 1 }));
   }
 
+  // Routines
+
+  /** Removes one way of telling a routine, with everything recorded for it. */
+  deletePass(lessonId: string, passId: string): Promise<Undo> {
+    return this.#discard(() => {
+      const lesson = this.lesson(lessonId);
+      const pass = lesson?.passes?.find((entry) => entry.id === passId);
+      if (!lesson || !pass) return null;
+      const at = lesson.passes!.indexOf(pass);
+      const items = this.itemsOf(lessonId).filter((item) => item.passId === passId);
+      return {
+        gone: { items, clips: items.flatMap((item) => this.clipsOf(item.id)) },
+        put: [{ store: 'lessons', put: { ...lesson, passes: lesson.passes!.toSpliced(at, 1), updatedAt: Date.now() } }],
+        back: () => {
+          const now = this.lesson(lessonId);
+          if (!now) throw new Error('This lesson no longer exists.');
+          return [{ store: 'lessons', put: { ...now, passes: (now.passes ?? []).toSpliced(at, 0, pass) } }];
+        },
+      };
+    });
+  }
+
+  // Stories
+
+  /** A story recording is an item of its own, so its transcript and sound travel together. */
+  async addTelling(lessonId: string, sound: Blob, source: ClipSource, seconds: number | null, name = ''): Promise<string> {
+    const id = newId();
+    const stored = await toStored(sound);
+    await this.write(() => {
+      const lesson = this.lesson(lessonId);
+      if (!lesson) throw new Error('This lesson no longer exists, so the recording was not saved.');
+      const count = this.tellingsOf(lessonId).length;
+      const clip: Clip = { id: newId(), itemId: id, media: { kind: 'blob', id: stored.id }, source, seconds, ...stamp() };
+      const cue = name.trim() || (count ? `Recording ${count + 1}` : 'First telling');
+      return [
+        { store: 'blobs', put: stored },
+        { store: 'clips', put: clip },
+        { store: 'items', put: { ...this.#blank(id, lessonId, this.#nextOrder(lessonId), { cue }), kind: 'telling', lines: [], mainClipId: clip.id } },
+        { store: 'lessons', put: { ...lesson, updatedAt: Date.now() } },
+      ];
+    });
+    this.#persist();
+    return id;
+  }
+
+  /**
+   * Opens a card as a recording with its transcript beside it. The first
+   * release kept the parts of a story as cards. What was written there stays.
+   */
+  async asTelling(id: string): Promise<Undo> {
+    let before: Item | undefined;
+    await this.write(() => {
+      const item = this.item(id);
+      if (!item || item.kind || !this.clipsOf(id).length) return [];
+      before = item;
+      const checkedAt = isChecked(item) ? item.checked!.at : null;
+      const lines = linesOf(item.expression).map((line) => ({ ...line, checkedAt }));
+      return [{ store: 'items', put: { ...item, kind: 'telling', cue: item.cue || 'First telling', lines, updatedAt: Date.now() } }];
+    });
+    return () => this.write(() => (before && this.item(id) ? [{ store: 'items', put: { ...before, updatedAt: Date.now() } }] : []));
+  }
+
+  /**
+   * Turns a marked phrase into an item of its own, bookmarked and tied to the
+   * moment it was heard. The same phrase twice in a story is one word.
+   */
+  async keepWord(tellingId: string, lineId: string, markId: string, cue = ''): Promise<string> {
+    let id = newId();
+    await this.write(() => {
+      const telling = this.item(tellingId);
+      const lines = telling?.lines;
+      const line = lines?.find((entry) => entry.id === lineId);
+      const mark = line?.marks.find((entry) => entry.id === markId);
+      if (!telling || !lines || !line || !mark) throw new Error('That phrase is no longer in the transcript.');
+      const expression = line.text.slice(mark.from, mark.to);
+      const known = this.keptFrom(telling.lessonId).find((item) => item.expression.toLocaleLowerCase() === expression.toLocaleLowerCase());
+      if (known) id = known.id;
+      const next: Line[] = lines.map((entry) => (entry === line ? { ...line, marks: line.marks.map((other) => (other === mark ? { ...mark, itemId: id } : other)) } : entry));
+      const origin: Origin = { itemId: tellingId, lineId, at: line.at, context: line.text };
+      return [
+        ...(known ? [] : [{ store: 'items', put: this.#blank(id, telling.lessonId, this.#nextOrder(telling.lessonId), { expression, cue, flagged: true, origin }) } as Change]),
+        { store: 'items', put: { ...telling, lines: next, updatedAt: Date.now() } },
+      ];
+    });
+    return id;
+  }
+
   // Sound
 
-  async addClip(itemId: string, blob: Blob, source: ClipSource, seconds: number | null) {
+  async addClip(itemId: string, blob: Blob, source: ClipSource, seconds: number | null): Promise<string> {
+    const id = newId();
     const sound = await toStored(blob);
     await this.write(() => {
-      const item = this.items.find((candidate) => candidate.id === itemId);
+      const item = this.item(itemId);
       if (!item) throw new Error('This item no longer exists, so the sound was not saved.');
-      const clip: Clip = { id: newId(), itemId, media: { kind: 'blob', id: sound.id }, source, seconds, ...stamp() };
+      const clip: Clip = { id, itemId, media: { kind: 'blob', id: sound.id }, source, seconds, ...stamp() };
       // A real voice replaces the previous choice until the learner picks another.
       return [
         { store: 'blobs', put: sound },
@@ -202,30 +502,74 @@ export class Library {
         { store: 'items', put: { ...item, mainClipId: clip.id, updatedAt: Date.now() } },
       ];
     });
+    return id;
   }
 
-  deleteClip(id: string) {
-    return this.write(() => {
+  deleteClip(id: string): Promise<Undo> {
+    return this.#discard(() => {
       const clip = this.clips.find((candidate) => candidate.id === id);
-      if (!clip) return [];
-      const item = this.items.find((candidate) => candidate.mainClipId === id);
-      return [
-        { store: 'clips', remove: id },
-        ...this.#dropMedia(clip.media),
-        ...(item ? [{ store: 'items', put: { ...item, mainClipId: null, updatedAt: Date.now() } } as Change] : []),
-      ];
+      const item = clip && this.item(clip.itemId);
+      if (!clip) return null;
+      const chosen = item?.mainClipId === id;
+      return {
+        gone: { clips: [clip] },
+        put: chosen ? [{ store: 'items', put: { ...item, mainClipId: null, updatedAt: Date.now() } }] : [],
+        back: () => {
+          const now = this.item(clip.itemId);
+          if (!now) throw new Error('This item no longer exists.');
+          return chosen && !now.mainClipId ? [{ store: 'items', put: { ...now, mainClipId: id } }] : [];
+        },
+      };
     });
   }
 
-  #removeItem(item: Item): Change[] {
-    return [
-      { store: 'items', remove: item.id },
-      ...this.#dropMedia(item.image),
-      ...this.clipsOf(item.id).flatMap((clip): Change[] => [{ store: 'clips', remove: clip.id }, ...this.#dropMedia(clip.media)]),
-    ];
+  // Deleting
+
+  /**
+   * Rows go at once. Their media is only listed for removal, so undoing is
+   * instant and a crash in between never leaves half a recording behind.
+   */
+  async #discard(find: () => { gone: Gone; media?: MediaRef[]; put?: Change[]; back?: () => Change[] } | null): Promise<Undo> {
+    const trash = `trash:${newId()}`;
+    let rows: Change[] = [];
+    let back: (() => Change[]) | undefined;
+    await this.write(() => {
+      const found = find();
+      if (!found) return [];
+      const { gone, media = [], put = [] } = found;
+      back = found.back;
+      const all = LISTED.flatMap((store) => (gone[store] ?? []).map((row) => ({ store, row })));
+      rows = all.map(({ store, row }) => ({ store, put: row }) as Change);
+      const refs = [...media, ...(gone.items ?? []).map((item) => item.image), ...(gone.clips ?? []).map((clip) => clip.media), ...(gone.lessons ?? []).flatMap((lesson) => lesson.photos ?? [])];
+      const blobs = refs.flatMap((ref) => (ref?.kind === 'blob' ? [ref.id] : []));
+      return [
+        ...all.map(({ store, row }) => ({ store, remove: row.id }) as Change),
+        ...put,
+        { store: 'meta', put: { id: trash, value: JSON.stringify({ at: Date.now(), blobs }) } },
+      ];
+    });
+    return () =>
+      this.write(async () => {
+        if (!rows.length && !back) return [];
+        if (!(await readOne('meta', trash))) throw new Error('That can’t be brought back any more.');
+        return [...rows, ...(back?.() ?? []), { store: 'meta', remove: trash }];
+      });
   }
 
-  #dropMedia(ref: Item['image']): Change[] {
+  /** Removes the media of anything deleted at least `age` ago. */
+  emptyTrash(age = 0) {
+    return this.#serial(async () => {
+      for (const { id, value } of await readAll('meta')) {
+        if (!id.startsWith('trash:')) continue;
+        const { at, blobs } = JSON.parse(String(value)) as { at: number; blobs: string[] };
+        if (Date.now() - at < age) continue;
+        await commit([...blobs.map((blob): Change => ({ store: 'blobs', remove: blob })), { store: 'meta', remove: id }]);
+        for (const blob of blobs) releaseMedia({ kind: 'blob', id: blob });
+      }
+    });
+  }
+
+  #dropMedia(ref: MediaRef | null): Change[] {
     if (ref?.kind !== 'blob') return [];
     releaseMedia(ref);
     return [{ store: 'blobs', remove: ref.id }];

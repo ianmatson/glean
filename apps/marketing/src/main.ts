@@ -1,4 +1,5 @@
-import '@fontsource-variable/arimo/wght.css';
+import '@fontsource-variable/hanken-grotesk/wght.css';
+import '@fontsource/gentium/latin-400.css';
 import './site.css';
 import { hydrate, mount } from 'svelte';
 import Site from './Site.svelte';

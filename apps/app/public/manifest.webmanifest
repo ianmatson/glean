@@ -1,13 +1,13 @@
 {
   "name": "Glean",
   "short_name": "Glean",
-  "description": "Learn a language from the person in front of you.",
+  "description": "Learn a language from the people who speak it.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f1e4",
-  "theme_color": "#f5f1e4",
+  "background_color": "#f3f0e8",
+  "theme_color": "#f3f0e8",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

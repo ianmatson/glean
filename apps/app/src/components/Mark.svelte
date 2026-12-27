@@ -1,9 +1,25 @@
-<!-- A volume knob: seven marks that grow, and a pointer at the last. -->
-<svg viewBox="6 0 94 86" aria-hidden="true"><path d="M19.7 67.5L16.2 69.5M15.5 43.9L10.6 43.1M27.5 23.2L23.3 18.1M50 15L50 6.5M72.5 23.2L79.4 14.9M84.5 43.9L97.6 41.6M80.3 67.5L94.2 75.5" /><circle cx="50" cy="50" r="28" /><path class="hand" d="M57.8 54.5L74.2 64.0" /></svg>
+<script lang="ts">
+  let { size = 28, drop = false }: { size?: number | string; drop?: boolean } = $props();
+</script>
+
+<svg class={{ drop }} viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+  <path d="M50.2 5H58.9V29.9A30.3 30.3 0 0 1 5.4 49.4L12 43.8A21.6 21.6 0 0 0 50.2 29.9Z" />
+  <circle cx="28.6" cy="23.4" r="18.4" />
+</svg>
 
 <style>
-  svg { display: block; width: 100%; height: 100%; }
-  path { stroke: currentColor; stroke-width: 8.5; }
-  circle { fill: currentColor; }
-  .hand { stroke: var(--play); stroke-width: 8; }
+  svg { overflow: visible; }
+  path { fill: var(--ink); }
+  circle { fill: var(--gold); }
+  @media (forced-colors: active) { path { fill: CanvasText; } }
+  /* The disc falls into the hook, once. */
+  .drop circle { animation: fall 0.95s 0.3s backwards; }
+  .drop path { animation: appear 0.5s ease-out backwards; }
+  @keyframes fall {
+    0% { transform: translateY(-46px); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+    18% { opacity: 1; }
+    58% { transform: translateY(1.7px); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+    76% { transform: translateY(-1.5px); animation-timing-function: cubic-bezier(0.4, 0, 0.5, 1); }
+    100% { transform: none; }
+  }
 </style>

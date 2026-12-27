@@ -1,8 +1,16 @@
 # Glean
 
-Glean helps a learner practice a language with a speaker, even when the language has no online dictionary or established spelling. Prepare a lesson, listen together, record or import examples and return to the speaker’s voice during review.
+Glean turns time with a speaker into listening practice you can take home. Bring pictures or questions, record the responses with permission, and practice with the same voice later. You can start even if the language has no online dictionary or agreed spelling.
 
 [Open Glean](https://app.glean.ianm.app/) · [Visit the site](https://glean.ianm.app/) · [Check builds and releases](https://github.com/ianmatson/glean/actions/workflows/glean.yml)
+
+## Opening an existing library
+
+Open Glean with the same device, browser and profile you used for your lessons. Connect once, sign in with your email and enter the six-digit code in the tab where you requested it. You can use the app offline after sign-in. Before leaving coverage, look for **Ready to use offline** in Settings.
+
+If Glean finds work from before accounts, it shows a count and date. Check the address before choosing **Yes, add to my account**. Only one account can claim that library. **Leave for now** preserves it for later in **Settings → Earlier work**. Your lessons stay in the browser either way.
+
+On another device, sign in and restore a `.glean` backup in Settings. An email code alone cannot recover a library. Save a copy elsewhere before clearing browser storage. Use separate browser profiles if people share a device with sensitive recordings.
 
 ## Run locally
 
@@ -13,9 +21,9 @@ npm ci
 npm run dev
 ```
 
-Open [the learning app](http://localhost:5173) or [the marketing site](http://localhost:5174). No Cloudflare account or model key is needed. Use the Indonesian sample lesson to try Glean without recording anyone.
+Open [the learning app](http://localhost:5173) or [the marketing site](http://localhost:5174). The homepage has a public listening demo. Opening the app, including [the sample lesson](http://localhost:5173/#/sample), requires a verified email address.
 
-![The Six animals lesson with four pictures on the table and a dog selected for playback](apps/marketing/public/screens/interact-tablet.jpg)
+For local development, use a test address such as `learner@example.org`. Wrangler writes the simulated message to the local file shown after `Text:` in the API terminal. Enter the six-digit code in the browser that requested it. No email leaves the machine. The local database and mailbox need no Cloudflare login. Use `npm run dev` to start all three services together.
 
 | Workspace | Local command | Production hostname |
 | --- | --- | --- |
@@ -23,13 +31,16 @@ Open [the learning app](http://localhost:5173) or [the marketing site](http://lo
 | [Marketing](apps/marketing) | `npm run dev:marketing` | `glean.ianm.app` |
 | [Hono API](apps/api) | `npm run dev:api` | `app.glean.ianm.app/api/*` |
 
-The two frontends build independently. The application Worker also handles the read-only `GET /api/health` endpoint.
+The two frontends build independently. During development and preview the app proxies `/api` to the local Worker on port 8787. In production that Worker serves both the app and the sign-in API. [Accounts and local libraries](docs/architecture.md#accounts-and-local-libraries) describes what leaves the device.
 
-## Listen to a sample
+## Try a learning session
 
-Choose an animal on the [public demo](https://glean.ianm.app/) and press the dial. Each mark represents the peak amplitude over part of the recording. The yellow hand shows playback progress. In the app, the red dial shows live microphone levels.
+1. Start with two pictures. Ask a speaker to name each one. Point to the picture you hear, then add another when you’re ready.
+2. Make a separate pass to record each response or import audio you already have. Keep the takes you like. You can add a written form later.
+3. Practice from the recordings. Bookmark anything you want to come back to. If two words sound similar, play them back to back.
+4. Try the same process with the steps of a familiar activity or a story. Keep new words in the same language library so you can find them again.
 
-Glean computes the shape of a learner’s clip on the device. To limit memory use, clips over two minutes and untimed files over 1 MiB use a plain ring. Playback still works.
+Your practice results are separate from the speaker’s examples. Recognizing a recording in a quiz tells you what to study next. To check a transcript, listen to the original with the speaker.
 
 ## Try an offline lesson
 
@@ -39,17 +50,17 @@ Use the production build to test the offline cache. Run the following from the r
 npm run offline
 ```
 
-Visit [the production preview](http://localhost:4173) once with the server running. When the app is ready for offline use, stop the server, reload and replay a recording. Microphone access requires permission and a secure context such as localhost or HTTPS.
+Visit [the production preview](http://localhost:4173) and sign in while the local services are running. When the app is ready for offline use, stop the services, reload and replay a recording. Microphone access requires permission and a secure context such as localhost or HTTPS. Signing out locks the library. Signing back in requires a connection and access to the same mailbox.
 
-**Your material lives in this browser on this origin.** The development and preview servers use different ports, so each has a separate library. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
+**Signing in does not back up or sync lessons.** Each account has its own library in this browser on this origin. The development and preview servers use different ports, so each has a separate library even when the browser shares a localhost cookie. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
 
 Recordings can identify a speaker. Imported audio can also contain metadata from the original recorder. Keep identifiable material out of the sample lesson, screenshots, bug reports and source control.
 
 ### Check recovery before using real recordings
 
 1. Make a short lesson with two pictures and one expression without a picture. Use disposable recordings. Leave one written form empty.
-2. Save two takes of the same item, choose one for listening practice, flag it and make a backup. Keep the original library intact.
-3. Open the same app in a fresh browser profile. Restore the backup, listen to both takes and check the selected take, flag and blank spelling.
+2. Save two takes of the same item, choose one for listening practice, bookmark it and make a backup. Keep the original library intact.
+3. Open the same app in a fresh browser profile, sign in and restore the backup. Listen to both takes and check the selected take, bookmark and blank spelling.
 4. Restore the same file again. Check that no lesson or recording was duplicated. Close the app, disconnect and reopen it. Review should still play the selected take.
 
 Use a second profile or device for this check. Deleting the only local copy to test a backup puts that copy at risk.
@@ -60,7 +71,7 @@ Use a second profile or device for this check. Deleting the only local copy to t
 npm run verify
 ```
 
-This runs type checks, unit tests, builds, Wrangler dry runs and local routing tests. It never publishes either hostname. The [app](infra/app.jsonc) and [marketing](infra/marketing.jsonc) Workers have separate configurations. Deployment is a separate operation that makes the selected hostname public.
+This runs type checks, unit tests, builds, Wrangler dry runs and local Worker tests. One test takes the compiled app through sign-in and sign-out with an isolated database and simulated inbox. Verification never publishes either hostname. The [app](infra/app.jsonc) and [marketing](infra/marketing.jsonc) Workers have separate configurations.
 
 GitHub Actions checks pull requests and deploys verified builds on pushes to `main`, including merges. See [production releases](docs/releases.md) for diagnostics, recovery and credential rotation.
 
@@ -69,14 +80,21 @@ The browser tests use an existing Google Chrome installation and Playwright’s 
 ```sh
 npx playwright install webkit
 npm run test:e2e
+GLEAN_BROWSER=webkit npm run test:e2e -w @glean/marketing
 ```
+
+To test a complete loss of connectivity, run `npm run verify` first, then `npm run test:outage` for Chrome or `GLEAN_BROWSER=webkit npm run test:outage` for WebKit. This test cuts the connection to a local Worker and reopens a temporary browser profile while offline. It never uses your inbox or library.
 
 The microphone tests use a generated tone. Verify physical microphone input, audio interruptions and offline relaunch on the intended device before relying on it in the field.
 
-## Refresh the public images
+## Design and sample material
 
-With Chrome installed, run `npm run offline` in one terminal and `node apps/marketing/scripts/capture.js` in another to retake the lesson screenshots. This uses the credited samples as microphone input.
+After a change to the homepage, refresh its link preview from the repository root with Chrome installed. The first build supplies the page used to capture the preview. The second includes the updated image in the release.
 
-To regenerate the icons and share card, run `npm run build:marketing && npm run preview -w @glean/marketing` and then `node apps/marketing/scripts/brand.js` in a second terminal. Stop the previews before running browser tests.
+```sh
+npm run build:marketing && node apps/marketing/scripts/share.js && npm run build:marketing
+```
 
-See [architecture and scope](docs/architecture.md) for the learning stages, data boundaries and future work. Only sample material belongs in this repository. The [sample credits](apps/app/public/animals/credits.txt) include source links for the CC0 photographs and the unmodified Lingua Libre pronunciations under CC BY-SA 4.0.
+See [architecture and scope](docs/architecture.md) for the learning stages, data boundaries and future work. Only public sample material belongs in this repository.
+
+The [table lesson](apps/app/public/table/credits.txt) pairs original AI-generated still lifes with recordings by Alfiyah Rizzy Afdiquni. The [animal lesson](apps/app/public/animals/credits.txt) uses CC0 photographs. Both use unmodified Lingua Libre pronunciations under CC BY-SA 4.0. The [site credits](apps/marketing/public/demo/credits.txt) travel with the public demo.

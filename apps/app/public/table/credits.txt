@@ -1,0 +1,30 @@
+Glean · Table lesson
+
+Indonesian, spoken and recorded by Alfiyah Rizzy Afdiquni for Lingua Libre.
+Shared on Wikimedia Commons under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Each file is the original WAV with a shorter name. Nothing else was changed.
+
+lime.wav · jeruk nipis
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-jeruk_nipis.wav
+
+glass.wav · gelas
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-gelas.wav
+
+sugar.wav · gula
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-gula.wav
+
+spoon.wav · sendok
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-sendok.wav
+
+bottle.wav · botol
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-botol.wav
+
+bread.wav · roti
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-roti.wav
+
+Pictures
+
+lime.jpg, glass.jpg, sugar.jpg, spoon.jpg, bottle.jpg, bread.jpg.
+These still lifes were generated with OpenAI image generation for Glean.

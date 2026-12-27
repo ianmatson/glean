@@ -1,9 +1,11 @@
 import { strict as assert } from 'node:assert'
+import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { test } from 'node:test'
 import { unstable_startWorker as startWorker } from 'wrangler'
 import { sites, verifySite } from './smoke.mjs'
+import samples from './sample-audio.json' with { type: 'json' }
 
 // Launch the real production bundles on loopback, without touching public DNS.
 async function localWorker(t, workspace) {
@@ -18,6 +20,8 @@ async function localWorker(t, workspace) {
     sendMetrics: false,
     dev: {
       server: { hostname: '127.0.0.1', port: 0 },
+      // Reproduce the HTTPS origin the Worker sees behind the custom domain.
+      origin: { hostname, secure: true },
       remote: false, inspector: false, watch: false, persist: false, logLevel: 'error',
     },
   })
@@ -28,6 +32,10 @@ async function localWorker(t, workspace) {
   assert.equal(root.status, 200)
   assert.equal(root.headers.get('referrer-policy'), 'no-referrer')
   assert.equal(root.headers.get('x-content-type-options'), 'nosniff')
+  if (workspace === 'app') {
+    assert.match(root.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/)
+    assert.equal(root.headers.get('x-frame-options'), 'DENY')
+  }
   const permissions = root.headers.get('permissions-policy')?.split(',').map((rule) => rule.trim())
   const microphone = workspace === 'app' ? 'microphone=(self)' : 'microphone=()'
   assert.ok(permissions?.includes(microphone), hostname + ' must set ' + microphone)
@@ -39,7 +47,8 @@ async function localWorker(t, workspace) {
 test('the marketing site keeps app-only endpoints and media paths separate', async (t) => {
   const get = await localWorker(t, 'marketing')
   const home = await (await get('/')).text()
-  assert.match(home, /href="https:\/\/app\.glean\.ianm\.app[/?#"]/, 'the published site must link to the app')
+  assert.ok(home.includes('href="' + sites.app + '/"'), 'the published site must link to the app')
+  assert.ok(home.includes('href="' + sites.app + '/#/sample"'), 'the public lesson must open the matching in-app sample')
   for (const path of ['/sw.js', '/animals/cat.wav']) {
     const response = await get(path)
     assert.equal(response.status, 404, path)
@@ -48,10 +57,20 @@ test('the marketing site keeps app-only endpoints and media paths separate', asy
 })
 
 test('published audio matches the credited public examples and neither build contains backups', async () => {
-  const samples = 'apps/app/public/animals'
-  const credits = await readFile(samples + '/credits.txt', 'utf8')
-  for (const site of ['app', 'marketing']) {
+  // Pin the licensed originals independently of the public directories. A local
+  // recording accidentally copied over a sample must fail even if its name fits.
+  const published = { app: samples, marketing: { demo: samples.table } }
+  for (const [site, folders] of Object.entries(published)) {
     const dist = 'apps/' + site + '/dist'
+    const expected = new Map()
+    for (const [folder, files] of Object.entries(folders)) {
+      const credits = await readFile(join(dist, folder, 'credits.txt'), 'utf8')
+      assert.match(credits, /CC BY-SA 4\.0/)
+      for (const [name, digest] of Object.entries(files)) {
+        assert.ok(credits.includes(name + ' ·'), 'missing credit for ' + name)
+        expected.set(folder + '/' + name, digest)
+      }
+    }
     for (const entry of await readdir(dist, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile()) continue
       const file = join(entry.parentPath, entry.name)
@@ -59,16 +78,30 @@ test('published audio matches the credited public examples and neither build con
       // Do not include a potentially private filename or media bytes in CI logs.
       assert.ok(!/\.(?:glean|zip|sqlite\d*|db)$/i.test(path), site + ' contains a backup or database')
       if (!/\.(?:wav|m4a|mp3|aac|flac|oga|ogg|opus|mp4|webm|mov)$/i.test(path)) continue
-      const directory = site === 'app' ? 'animals/' : 'demo/'
-      assert.ok(path === directory + entry.name && credits.includes(entry.name + ' ·'), site + ' contains uncredited media')
-      const sample = await readFile(join(samples, entry.name))
-      assert.ok((await readFile(file)).equals(sample), site + ' audio differs from the public sample')
+      assert.ok(expected.has(path), site + ' contains uncredited media')
+      const digest = createHash('sha256').update(await readFile(file)).digest('hex')
+      assert.ok(digest === expected.get(path), site + ' audio differs from the public sample')
+      expected.delete(path)
     }
+    assert.deepEqual([...expected.keys()], [], site + ' is missing a public recording')
   }
 })
 
 test('app navigation fallback leaves the API and static files intact', async (t) => {
   const get = await localWorker(t, 'app')
+
+  const foreign = await get('/api/auth/code', {
+    method: 'POST', headers: { Origin: sites.marketing, 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  assert.equal(foreign.status, 403)
+  assert.deepEqual(await foreign.json(), { error: 'forbidden' })
+  const same = await get('/api/auth/code', {
+    method: 'POST', headers: { Origin: sites.app, 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  assert.equal(same.status, 400)
+  assert.deepEqual(await same.json(), { error: 'invalid_email' })
 
   const upload = await get('/api/recordings', { method: 'POST', body: 'an example' })
   assert.equal(upload.status, 404)
@@ -97,12 +130,12 @@ test('app navigation fallback leaves the API and static files intact', async (t)
       const url = name === 'index.html' ? '/' : '/' + name
       assert.ok(script.includes(JSON.stringify(url)), 'offline manifest missing ' + name)
     }
-    const credits = await (await get('/animals/credits.txt')).text()
-    assert.match(credits, /CC BY-SA 4\.0/)
-    for (const name of ['cat', 'dog', 'bird', 'chicken', 'goat', 'cow']) {
-      for (const extension of ['jpg', 'wav']) {
-        const file = name + '.' + extension
-        const path = '/animals/' + file
+    for (const [folder, files] of Object.entries(samples)) {
+      const credits = await (await get('/' + folder + '/credits.txt')).text()
+      assert.match(credits, /CC BY-SA 4\.0/)
+      const audio = Object.keys(files)
+      for (const file of [...audio, ...audio.map(name => name.replace(/\.wav$/, '.jpg'))]) {
+        const path = '/' + folder + '/' + file
         const response = await get(path)
         assert.equal(response.status, 200, file)
         assert.ok(credits.includes(file), 'missing credit for ' + file)

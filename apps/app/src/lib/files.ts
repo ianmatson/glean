@@ -59,3 +59,36 @@ export function clock(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
+
+// Names cameras, phones and apps make up. Nobody wants to read them back.
+const MADE_UP = /^(img|image|photo|picture|pic|dsc\w?|dcim|pxl|mvimg|vid|screenshot|screen shot|scan|wa|signal|whatsapp|telegram|fb|received|unnamed|untitled|download|file|frame|capture)?[\s\d()._-]*(at|copy|edit|edited|kopie)?[\s\d()._-]*$/i;
+
+/** "red_cup-2.jpg" is a good reminder. "IMG_4032.jpg" isn't. */
+export function cueFromName(name: string): string {
+  const words = name.replace(/\.[^.]+$/, '').replace(/[_\s]+|(?<=\p{L})-(?=[\p{L}\d])/gu, ' ').trim();
+  if (!words || words.length > 60 || MADE_UP.test(words) || /[0-9a-f]{8}/i.test(words) || !/\p{L}{2}/u.test(words)) return '';
+  return words[0]!.toLocaleUpperCase() + words.slice(1);
+}
+
+/**
+ * Takes in pictures one at a time, in order. A file that can't be opened is
+ * named at the end and doesn't hold up the rest.
+ */
+export async function takeIn(files: readonly File[], add: (picture: Blob, cue: string) => Promise<unknown>, progress: (done: number) => void = () => {}): Promise<string> {
+  const failed: string[] = [];
+  for (const [index, file] of files.entries()) {
+    progress(index);
+    let picture: Blob;
+    try {
+      picture = await preparePicture(file);
+    } catch {
+      failed.push(file.name);
+      continue;
+    }
+    await add(picture, cueFromName(file.name));
+  }
+  progress(files.length);
+  if (!failed.length) return '';
+  const names = failed.length > 3 ? `${failed.slice(0, 3).join(', ')} and ${failed.length - 3} more` : failed.join(', ');
+  return `This browser can’t open ${names}. Try a JPEG or PNG.`;
+}

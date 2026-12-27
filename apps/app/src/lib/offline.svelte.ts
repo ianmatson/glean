@@ -2,9 +2,12 @@
 class Offline {
   status = $state<'unavailable' | 'saving' | 'ready' | 'failed'>('unavailable');
   updateWaiting = $state(false);
+  /** Whether the browser has promised not to clear the library on its own. */
+  kept = $state<boolean | null>(null);
   #waiting: ServiceWorker | null = null;
 
   async start() {
+    void this.#ask();
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
     this.status = 'saving';
     try {
@@ -28,6 +31,15 @@ class Offline {
       // Offline on an already saved copy still counts as ready.
       this.status = navigator.serviceWorker.controller ? 'ready' : 'failed';
     }
+  }
+
+  async #ask() {
+    this.kept = (await navigator.storage?.persisted?.().catch(() => null)) ?? null;
+  }
+
+  /** Asks the browser to protect the library when space runs low. */
+  async keep() {
+    this.kept = (await navigator.storage?.persist?.().catch(() => false)) ?? null;
   }
 
   update() {

@@ -1,26 +1,37 @@
-Glean · Sample media credits
+Glean · Credits for this site
 
-Indonesian audio pronunciations from Lingua Libre via Wikimedia Commons.
-Each original WAV is unchanged apart from its filename.
-Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+Voices
+
+Indonesian, spoken and recorded by Alfiyah Rizzy Afdiquni for Lingua Libre.
+Shared on Wikimedia Commons under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0).
 https://creativecommons.org/licenses/by-sa/4.0/
 
-cat.wav · kucing · Spoken and recorded by Dvnfit
-https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-kucing.wav
+Each file is the original WAV with a shorter name. Nothing else was changed.
 
-dog.wav · anjing · Spoken and recorded by Xbypass
-https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Xbypass-anjing.wav
+lime.wav · jeruk nipis
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-jeruk_nipis.wav
 
-chicken.wav · ayam · Spoken and recorded by Xbypass
-https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Xbypass-ayam.wav
+glass.wav · gelas
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-gelas.wav
 
-goat.wav · kambing · Spoken and recorded by Dvnfit
-https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-kambing.wav
+sugar.wav · gula
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-gula.wav
 
-cow.wav · sapi · Spoken and recorded by Dvnfit
-https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-sapi.wav
+spoon.wav · sendok
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-sendok.wav
 
-bird.wav · burung · Spoken and recorded by Dvnfit
-https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Dvnfit-burung.wav
+bottle.wav · botol
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-botol.wav
 
-Waveform data in waveforms.json was calculated from the corresponding recordings above. Each entry is the absolute peak amplitude in one of 256 equal time windows, normalized per recording. These adaptations use the same CC BY-SA 4.0 license.
+bread.wav · roti
+https://commons.wikimedia.org/wiki/File:LL-Q9240_(ind)-Alfiyah_Rizzy_Afdiquni-roti.wav
+
+Pictures
+
+The pictures on this site were generated for Glean with OpenAI image
+generation. None of them shows a real person.
+
+Words
+
+The notes about Saturday mornings are an example written for this site. They
+aren't a transcript of a recording.

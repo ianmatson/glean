@@ -1,27 +1,39 @@
 <script lang="ts">
   import { ImagePlus } from '@lucide/svelte';
-  import { preparePicture } from '../lib/files';
-  import { library } from '../lib/library.svelte';
-  import { attempt } from '../lib/notice.svelte';
+  import type { Snippet } from 'svelte';
+  import type { ClassValue } from 'svelte/elements';
+  import { takeIn } from '../lib/files';
+  import { attempt, notice } from '../lib/notice.svelte';
 
-  interface Props { lessonId: string; label: string; main?: boolean; many?: boolean; onTable?: boolean; onadded?: (id: string) => void }
-  let { lessonId, label, main = false, many = false, onTable = false, onadded }: Props = $props();
-  let working = $state(false);
+  /** Takes any number of pictures at once, and shows how far along it is. */
+  let { onpicture, label = 'Add pictures', class: name = 'btn', many = true, children, before }: {
+    onpicture: (picture: Blob, cue: string) => Promise<unknown>; label?: string; class?: ClassValue; many?: boolean; children?: Snippet;
+    /** Runs once, before the first one is added. */
+    before?: () => Promise<unknown>;
+  } = $props();
+  let done = $state(0);
+  let total = $state(0);
 
-  async function add(event: Event & { currentTarget: HTMLInputElement }) {
-    const input = event.currentTarget;
-    const files = [...(input.files ?? [])];
-    input.value = '';
-    working = true;
-    for (const file of files) {
-      const id = await attempt(async () => library.addItem(lessonId, { image: await preparePicture(file), onTable }));
-      if (id) onadded?.(id);
-    }
-    working = false;
+  export async function take(list: FileList | null) {
+    const files = [...(list ?? [])].filter((file) => !file.type || file.type.startsWith('image/'));
+    if (!files.length || total) return;
+    total = files.length;
+    done = 0;
+    await attempt(async () => {
+      await before?.();
+      const problem = await takeIn(files, onpicture, (count) => (done = count));
+      if (problem) notice.show(problem);
+    });
+    total = 0;
   }
 </script>
 
-<label class={['btn', { main }]} aria-busy={working}>
-  <ImagePlus />{working ? 'Adding…' : label}
-  <input class="hidden" type="file" accept="image/*" multiple={many} disabled={working} onchange={add} />
+<label class={name} aria-busy={total > 0}>
+  {#if children}{@render children()}{:else}<ImagePlus /><span>{total > 1 ? `Adding ${Math.min(done + 1, total)} of ${total}` : total ? 'Adding…' : label}</span>{/if}
+  <input type="file" class="hidden" accept="image/*" multiple={many} disabled={total > 0} aria-label={label} onchange={(event) => { const input = event.currentTarget; void take(input.files).then(() => (input.value = '')); }} />
 </label>
+
+<style>
+  label { position: relative; }
+  label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+</style>

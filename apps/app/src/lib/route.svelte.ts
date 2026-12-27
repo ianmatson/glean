@@ -1,22 +1,207 @@
-export type Stage = 'prepare' | 'interact' | 'review';
-export type Route = { name: 'library' } | { name: 'new' } | { name: 'backup' } | { name: 'lesson'; id: string; stage: Stage };
+import { flushSync } from 'svelte';
 
-export function parse(hash: string): Route {
-  const [first, id, stage] = hash.replace(/^#\/?/, '').split('/');
-  if (first === 'new' || first === 'backup') return { name: first };
-  if (first === 'lesson' && id) return { name: 'lesson', id, stage: stage === 'interact' || stage === 'review' ? stage : 'prepare' };
-  return { name: 'library' };
+export const ACTIVITIES = ['table', 'record', 'check', 'review', 'quiz', 'compare', 'listen'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+export type Route =
+  | { name: 'home' | 'new' | 'library' | 'settings' }
+  | { name: 'sample'; activity?: Activity }
+  | { name: 'lesson'; id: string }
+  /** Without a lesson, it works through whatever the library is showing. */
+  | { name: 'activity'; activity: Activity; lesson?: string };
+
+/** The first release's names for the three stages. Old links and bookmarks still work. */
+const BEFORE: Record<string, Activity | undefined> = { interact: 'table' };
+const activityOf = (name: string | undefined) => ACTIVITIES.find((activity) => activity === (BEFORE[name ?? ''] ?? name));
+
+export function parse(hash: string): { route: Route; query: URLSearchParams } {
+  const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?');
+  const query = new URLSearchParams(search);
+  const [first, second, third] = path.split('/').map(decode);
+  const route = ((): Route => {
+    if (first === 'new' || first === 'settings') return { name: first };
+    if (first === 'backup') return { name: 'settings' };
+    if (first === 'sample') return { name: 'sample', activity: activityOf(second) };
+    if (first === 'library') {
+      const activity = activityOf(second);
+      return activity ? { name: 'activity', activity } : { name: 'library' };
+    }
+    if (first === 'lesson' && second) {
+      const activity = activityOf(third);
+      return activity ? { name: 'activity', activity, lesson: second } : { name: 'lesson', id: second };
+    }
+    return { name: 'home' };
+  })();
+  return { route, query };
+}
+
+function decode(part: string) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+type Query = Record<string, string | undefined>;
+export function path(where: string, query: Query = {}): string {
+  const used = Object.entries(query).filter((entry): entry is [string, string] => !!entry[1]);
+  return `#/${where}${used.length ? `?${new URLSearchParams(used)}` : ''}`;
+}
+export const lessonPath = (id: string, activity?: Activity, query?: Query) => path(`lesson/${id}${activity ? `/${activity}` : ''}`, query);
+export const libraryPath = (query: Query = {}, activity?: Activity) => path(`library${activity ? `/${activity}` : ''}`, query);
+
+const still = () => !document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
+let pressed: Element | null = null;
+/** Enough pictures to follow by eye. More would only slow the change down. */
+const MOVING = 9;
+
+/** Names the pictures in view, so those on both screens travel from one to the other. */
+function carry(from?: ReadonlySet<string>) {
+  const named = new Map<string, HTMLElement>();
+  // The same picture may be there twice. The one that was tapped is the one that moves.
+  const close = pressed?.isConnected ? pressed.querySelectorAll<HTMLElement>('[data-keep]') : [];
+  for (const element of [...close, ...document.querySelectorAll<HTMLElement>('[data-keep]')]) {
+    if (named.size >= MOVING) break;
+    const name = element.dataset.keep!;
+    if (named.has(name) || (from && !from.has(name))) continue;
+    const box = element.getBoundingClientRect();
+    if (!box.width || box.bottom <= 0 || box.top >= innerHeight || box.right <= 0 || box.left >= innerWidth) continue;
+    element.style.viewTransitionName = name;
+    element.style.setProperty('view-transition-class', 'picture');
+    named.set(name, element);
+    // It's already arriving, so it needn't make an entrance as well.
+    for (let node: Element | null = from ? element : null; node; node = node.parentElement) node.getAnimations().forEach((animation) => animation instanceof CSSAnimation && animation.finish());
+  }
+  return { names: new Set(named.keys()), clear: () => named.forEach((element) => (element.style.viewTransitionName = '')) };
+}
+
+/** Draws a new screen at once, from its top or where it was left, and tells a screen reader what it is. */
+function settle(scroll: number) {
+  flushSync();
+  scrollTo(0, scroll);
+  // From one field straight to the next, a phone keeps its keyboard up. Otherwise reading starts at the title.
+  const start = document.querySelector<HTMLElement>('[data-start]') ?? document.querySelector<HTMLElement>('h1');
+  start?.focus({ preventScroll: true });
+}
+
+interface Entry {
+  at?: number;
+  /** Partway through a screen. */
+  step?: boolean;
 }
 
 // The hash keeps every screen linkable without any server rules.
 class Router {
-  current = $state.raw<Route>(parse(typeof location === 'undefined' ? '' : location.hash));
+  #first = parse(typeof location === 'undefined' ? '' : location.hash);
+  route = $state.raw<Route>(this.#first.route);
+  query = $state.raw(this.#first.query);
+  /** Runs before a screen is left. */
+  leaving: () => void = () => {};
+  /** Some addresses stand for another, which may take a moment to find out. What's on the screen stays until then. */
+  elsewhere: (route: Route) => (() => Promise<string>) | undefined = () => undefined;
+
+  #at = 0;
+  #paths: string[] = [];
+  #scroll = new Map<number, number>();
 
   constructor() {
-    globalThis.addEventListener?.('hashchange', () => (this.current = parse(location.hash)));
+    if (typeof window === 'undefined' || !('history' in window)) return;
+    history.scrollRestoration = 'manual';
+    this.#at = (history.state as Entry | null)?.at ?? 0;
+    history.replaceState({ ...(history.state as Entry | null), at: this.#at }, '');
+    this.#paths[this.#at] = location.hash;
+    addEventListener('hashchange', () => this.#arrive());
+    addEventListener('click', (event) => (pressed = (event.target as Element).closest('a, button')), { capture: true });
+  }
+
+  #arrive() {
+    const before = this.#at;
+    this.#scroll.set(before, scrollY);
+    const known = (history.state as Entry | null)?.at;
+    this.#at = known ?? before + 1;
+    if (known === undefined) {
+      history.replaceState({ at: this.#at }, '');
+      this.#paths.length = this.#at;
+      this.#scroll.delete(this.#at);
+    }
+    this.#paths[this.#at] = location.hash;
+    this.#show(location.hash, known === undefined ? 0 : (this.#scroll.get(known) ?? 0), this.#at < before);
+  }
+
+  #show(hash: string, scroll: number, back = false) {
+    const { route, query } = parse(hash);
+    const find = this.elsewhere(route);
+    if (!find) return void this.#swap(() => Object.assign(this, { route, query }), scroll, back);
+    void this.#swap(async () => {
+      const to = await find();
+      // By the time it's known, someone may have gone on to something else.
+      if (location.hash === hash) this.refine(to);
+    }, 0);
+  }
+
+  /** One screen for another, in one move. Pictures on both of them travel across. */
+  async #swap(change: () => unknown, scroll: number, back = false) {
+    const update = () => {
+      this.leaving();
+      const wait = change();
+      return wait instanceof Promise ? wait.then(() => settle(scroll)) : settle(scroll);
+    };
+    if (still()) return update();
+    document.documentElement.dataset.going = back ? 'back' : 'on';
+    let moving = carry();
+    const transition = document.startViewTransition(async () => {
+      moving.clear();
+      await update();
+      moving = carry(moving.names);
+    });
+    transition.ready.catch(() => {});
+    void transition.finished.catch(() => {}).then(() => moving.clear());
+    await transition.updateCallbackDone;
+  }
+
+  go(to: string) {
+    if (to === location.hash) return;
+    location.hash = to;
+  }
+
+  /** Brings up another screen without going anywhere, as when a language is named or changed. */
+  turn = (change: () => unknown) => this.#swap(change, 0);
+
+  /** Takes the place of this screen, so going back skips it. */
+  replace(to: string) {
+    history.replaceState({ at: this.#at }, '', to);
+    this.#paths[this.#at] = to;
+    this.#show(to, 0);
+  }
+
+  /** Goes a step further within a screen. Going back undoes it, though the address stays the same. */
+  step() {
+    if (!(history.state as Entry | null)?.step) history.pushState({ at: this.#at, step: true }, '');
+  }
+
+  /** Takes such a step back, if there was one. */
+  async unstep() {
+    if (typeof history === 'undefined' || !(history.state as Entry | null)?.step) return;
+    const back = new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
+    history.back();
+    await Promise.race([back, new Promise((resolve) => setTimeout(resolve, 500))]);
+  }
+
+  /** Changes what a screen is showing without moving on or animating. */
+  refine(to: string) {
+    history.replaceState({ at: this.#at }, '', to);
+    this.#paths[this.#at] = to;
+    const { route, query } = parse(to);
+    this.route = route;
+    this.query = query;
+  }
+
+  /** Back to where someone came from if that's `parent`. Otherwise straight there. */
+  leave(parent: string) {
+    const before = this.#paths[this.#at - 1];
+    if (before !== undefined && before.split('?')[0] === parent.split('?')[0]) history.back();
+    else this.replace(parent);
   }
 }
 
 export const router = new Router();
-export const go = (path: string) => void (location.hash = path);
-export const lessonPath = (id: string, stage: Stage) => `#/lesson/${id}/${stage}`;
