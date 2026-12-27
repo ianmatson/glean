@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { ANA, BEN, storeOf } from './accounts';
-import { activity, button, cutOff, expect, fakeMicrophone, newLesson, paste, signIn, signOut, test, tiles, usedBefore } from './helpers';
+import { activity, button, cutOff, expect, fakeMicrophone, newLesson, paste, recordingSeconds, signIn, signOut, test, tiles, usedBefore } from './helpers';
 
 test.use({ person: null });
 
@@ -238,7 +238,9 @@ test('a recording is finished and kept before its tab closes', async ({ page, co
   const other = await context.newPage();
   await other.goto('/');
   await signOut(other);
-  await expect(page.getByRole('timer')).toHaveText('0:01');
+  // Signing out in the other tab can take several seconds. This take must still be advancing.
+  const atSignOut = await recordingSeconds(page);
+  await expect.poll(() => recordingSeconds(page)).toBeGreaterThan(atSignOut);
   await button(page, 'Stop and keep').click();
   await expect(title(page, 'You’re signed out')).toBeVisible();
   await signIn(page, accounts);

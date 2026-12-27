@@ -189,6 +189,13 @@ export const tiles = (page: Page) => page.getByRole('group', { name: 'The table'
 export const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true });
 export const position = (page: Page) => page.getByRole('slider', { name: 'Position' });
 
+/** A busy runner can miss an entire second between two assertions. */
+export async function recordingSeconds(page: Page) {
+  const clock = await page.getByRole('timer').innerText();
+  expect(clock).toMatch(/^\d+:[0-5]\d$/);
+  return clock.split(':').reduce((total, unit) => total * 60 + Number(unit), 0);
+}
+
 /** Records for a moment, then keeps it. */
 export async function record(page: Page, label = 'Record', time = 900) {
   await button(page, label).click();

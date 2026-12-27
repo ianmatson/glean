@@ -1,5 +1,5 @@
 import { Accounts, ANA, storeOf } from './accounts';
-import { activity, button, cutOff, expect, fakeMicrophone, firstRelease, newLesson, paste, picture, position, record, restore, test, tiles } from './helpers';
+import { activity, button, cutOff, expect, fakeMicrophone, firstRelease, newLesson, paste, picture, position, record, recordingSeconds, restore, test, tiles } from './helpers';
 
 test('a library moves to another device with its recordings, and only once', async ({ page, browser }, info) => {
   await fakeMicrophone(page);
@@ -109,7 +109,7 @@ test('a recording cut off by a crash is offered back, and so is one from before 
   await page.goto('/#/new');
   await button(page, 'Your own story').click();
   await button(page, 'Record').click();
-  await expect(page.getByRole('timer')).toHaveText('0:07', { timeout: 12_000 }); // the first copy is made after five seconds
+  await expect.poll(() => recordingSeconds(page), { timeout: 12_000 }).toBeGreaterThanOrEqual(7); // the first copy is made after five seconds
   await page.evaluate(() => ((window as unknown as { crashed?: boolean }).crashed = true));
   await page.close();
 
