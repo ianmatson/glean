@@ -33,9 +33,13 @@ const fits = (page: Page) => page.locator('main').evaluate((main) => main.scroll
 async function pictures(page: Page): Promise<Record<string, number[]>> {
   const { pathname, hash } = new URL(page.url());
   const count = SCREENS[pathname + hash]!;
-  const look = () => page.evaluate((count) => {
+  const look = () => page.evaluate(async (count) => {
+    // A slow machine can go a while without drawing anything. Until it does, the page hasn't heard of a new size, or moved.
+    await new Promise(requestAnimationFrame);
     const all = [...document.querySelectorAll('img')].filter((img) => img.checkVisibility());
     if (all.length !== count || all.some((img) => !img.complete || !img.naturalWidth)) return null;
+    // Even without motion a picture starts out where it would slide in from.
+    if (document.getAnimations().some((animation) => animation.playState !== 'finished')) return null;
     const known = ((window as unknown as { known?: Map<Element, number> }).known ??= new Map());
     const stage = document.querySelector('[role="group"][aria-label="Controls"]');
     return Object.fromEntries(all.map((img) => {
@@ -50,7 +54,7 @@ async function pictures(page: Page): Promise<Record<string, number[]>> {
     const same = !!now && JSON.stringify(now) === JSON.stringify(last);
     last = now;
     return same;
-  }, { message: `all ${count} pictures in, and the same twice`, intervals: [30, 30, 50, 100, 250] }).toBe(true);
+  }, { message: `all ${count} pictures in, in place, and the same twice`, intervals: [30, 30, 50, 100, 250] }).toBe(true);
   return last!;
 }
 
