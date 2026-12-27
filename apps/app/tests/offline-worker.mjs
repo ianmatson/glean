@@ -30,7 +30,10 @@ async function checkExport(file, account) {
   assert.equal(ref.kind, 'blob');
   const bytes = entries['media/' + ref.id];
   assert.ok(bytes?.length, 'offline audio is missing');
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), media.find(row => row.id === ref.id)?.sha256);
+  for (const entry of media) {
+    assert.equal(createHash('sha256').update(entries['media/' + entry.id]).digest('hex'), entry.sha256);
+  }
+  return media.map(entry => entry.sha256).sort();
 }
 
 const microphone = () => {
@@ -160,7 +163,7 @@ test(which + ' restarts offline, records, exports and locks the local library at
   const download = page.waitForEvent('download');
   await button('Save a backup file').click();
   const file = await (await download).path();
-  await checkExport(file, first);
+  const offlineMedia = await checkExport(file, first);
   await page.goto(lesson);
   await page.reload();
   await expect(page.locator('.words').getByText('When someone leaves').first()).toBeVisible();
@@ -173,6 +176,28 @@ test(which + ' restarts offline, records, exports and locks the local library at
   assert.deepEqual(await server(), first);
   await page.goto(lesson);
   await expect(page.locator('.words').getByText('When someone leaves').first()).toBeVisible();
+
+  // Export a second time after the real browser recording and photos have
+  // crossed the network. A fresh profile has no access to the source files.
+  async function syncLibrary(tab) {
+    await tab.goto('/#/settings');
+    await tab.getByRole('button', { name: 'Turn on sync', exact: true }).click();
+    await tab.getByRole('dialog').getByRole('button', { name: 'Turn on sync', exact: true }).click();
+    await expect(tab.getByRole('status', { name: 'Sync', exact: true })).toHaveAttribute('data-state', 'synced', { timeout: 15_000 });
+  }
+  await syncLibrary(page);
+  const second = await browser.launch(which === 'chromium' ? { channel: 'chrome' } : {});
+  try {
+    const fresh = await second.newContext({ baseURL: pair.origin, reducedMotion: 'reduce' });
+    await fresh.addCookies(await context.cookies(pair.origin));
+    const tab = await fresh.newPage();
+    await syncLibrary(tab);
+    const exported = tab.waitForEvent('download');
+    await tab.getByRole('button', { name: 'Save a backup file' }).click();
+    assert.deepEqual(await checkExport(await (await exported).path(), first), offlineMedia);
+  } finally {
+    await second.close();
+  }
 
   // Signed out while it's gone. Locked at once, and the server hears of it before it lets anyone else in.
   await gone();

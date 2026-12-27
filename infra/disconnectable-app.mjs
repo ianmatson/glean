@@ -10,7 +10,7 @@ export async function disconnectableApp(t) {
   let connected = true
   const server = createServer((req, res) => {
     if (!connected) return req.socket.destroy()
-    if (req.headers.host !== address.host || !req.url.startsWith('/') || !['GET', 'HEAD', 'POST'].includes(req.method)) {
+    if (req.headers.host !== address.host || !req.url.startsWith('/') || !['GET', 'HEAD', 'POST', 'PUT'].includes(req.method)) {
       return res.writeHead(400).end()
     }
     const headers = { ...req.headers, host: url.host }
