@@ -23,7 +23,8 @@
   let problem = $state('');
   /** A draft is never more than a week from gone, so the year goes without saying. */
   const soon = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' });
-  const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  /** One app can be connected more than once. The time tells those apart. */
+  const since = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const pending = $derived(waiting?.filter(({ id }) => !library.lesson(id)) ?? null);
 
   async function load() {
@@ -50,14 +51,14 @@
       const status = (error as { status?: number })?.status;
       if (status !== 404 && status !== 410) {
         doing = false;
-        problem = navigator.onLine ? 'It’s still connected. Try again.' : 'You’re offline. Connect and try again.';
+        problem = navigator.onLine ? 'We couldn’t confirm the disconnect. Try again.' : 'You’re offline. Connect and try again.';
         if (status === 401) void account.check();
         return;
       }
     }
     doing = false;
     apps = apps?.filter((app) => app.id !== id) ?? null;
-    notice.show('The app was disconnected.');
+    notice.show('Connection removed.');
     close();
   }
 </script>
@@ -115,7 +116,7 @@
         <ul class="card list">
           {#each apps as app (app.id)}
             <li>
-              <div class="what"><b><bdi>{named(app.client)}</bdi></b><span class="soft small"><span class="origin">{app.redirectOrigin}</span><span class="until">Connected {day.format(app.createdAt)}</span></span></div>
+              <div class="what"><b><bdi>{named(app.client)}</bdi></b><span class="soft small"><span class="origin">{app.redirectOrigin}</span><span class="until">Connected {since.format(app.createdAt)}</span></span></div>
               <button class="btn small quiet" onclick={() => { problem = ''; leaving = app; }}>Disconnect<span class="hidden">{named(app.client)}</span></button>
             </li>
           {/each}
@@ -129,7 +130,7 @@
 
 {#if leaving}
   <Sheet title="Disconnect {named(leaving.client)}?" onclose={() => (leaving = null)}>
-    <p>It can’t send you drafts until you connect it again.</p>
+    <p>This connection will stop accepting drafts. Other connections stay active.</p>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     {#snippet foot(close)}
       <button class="btn quiet" onclick={close}>Stay connected</button>
@@ -160,5 +161,5 @@
   li .quiet { margin-right: -12px; }
   .late { animation: appear 0.3s 0.6s backwards; }
   @media (max-width: 820px) { section { grid-template-columns: minmax(0, 1fr); } main { gap: 34px; } .card { padding: 20px; } .list { padding-block: 6px; } }
-  @media (max-width: 480px) { .until { display: block; } .until::before { content: none; } }
+  @media (max-width: 480px) { .until { display: block; white-space: normal; } .until::before { content: none; } }
 </style>

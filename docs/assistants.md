@@ -31,6 +31,6 @@ Choose **Add lesson** to save it. You can record missing answers offline and use
 
 ## What stays online
 
-The chat app can send drafts, but it can’t read or change your library. Leave names and sensitive details out of the chat. Under **Your apps**, choose **Disconnect** to stop new drafts. This leaves existing drafts and lessons in place.
+The chat app can send drafts, but it can’t read or change your library. Leave names and sensitive details out of the chat. Under **Your apps**, choose **Disconnect** to remove a connection. If you connected the same app twice, disconnect both to stop new drafts from that app. Existing drafts and lessons stay in place.
 
 Drafts stay online even when sync is paused. Adding or discarding a draft clears its contents from the inbox. After seven days you can’t open the draft. Glean deletes expired drafts on the next inbox load or draft submission. Saved lessons follow your sync settings.

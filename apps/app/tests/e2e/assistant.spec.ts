@@ -97,19 +97,23 @@ test('settings lead to the address to copy, the drafts that wait and the apps th
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(address);
   // Whatever an app calls itself is only text.
   await expect(page.getByText('<b>Glean</b> support', { exact: true }).first()).toBeVisible();
+  // Two connections of one app are told apart by when they were made.
+  await expect(page.getByText(/^Connected .+\d:\d\d/)).toHaveCount(2);
   await fitsWidth(page);
   expect(await small(page)).toEqual([]);
 
   await button(page, 'Disconnect Chat Example').click();
+  await expect(page.getByRole('dialog')).toContainText('This connection will stop accepting drafts. Other connections stay active.');
   await button(page.getByRole('dialog'), 'Stay connected').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(assistant.apps).toHaveLength(2);
   await button(page, 'Disconnect Chat Example').click();
   assistant.refuses = { 'connections revoke': 503 };
   await button(page.getByRole('dialog'), 'Disconnect').click();
-  await expect(page.getByRole('alert')).toHaveText('It’s still connected. Try again.');
+  await expect(page.getByRole('alert')).toHaveText('We couldn’t confirm the disconnect. Try again.');
   assistant.refuses = {};
   await button(page.getByRole('dialog'), 'Disconnect').click();
+  await expect(page.getByText('Connection removed.')).toBeVisible();
   await expect(page.getByText(CALLBACK)).toHaveCount(0);
   await expect(page.getByText('http://127.0.0.1:41999')).toBeVisible();
   expect(assistant.apps).toHaveLength(1);
@@ -276,7 +280,7 @@ test('a failed save keeps what was changed, and a lost answer doesn’t make a s
   await expect(page.getByText('We couldn’t add the lesson. Try again.')).toBeVisible();
   assistant.refuses = { 'drafts claim': 409 };
   await add(page).click();
-  await expect(page.getByText('This draft is open somewhere else.')).toBeVisible();
+  await expect(page.getByText('A save may still be in progress. Try again in 90 seconds.')).toBeVisible();
   await expect(page.getByLabel('Lesson title')).toHaveValue('Market day');
   assistant.refuses = { 'drafts finish': 503 };
   await add(page).click();
@@ -314,6 +318,36 @@ test('a draft can be discarded, and says when it’s gone, added elsewhere or ou
   await expect(title(page, 'You’ve already added this lesson').last()).toBeVisible();
   await expect(page.getByText('check that sync is on in both places')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open lesson' })).toHaveCount(0);
+});
+
+test('discarding one that has already gone says that instead', async ({ page, assistant }) => {
+  const draft = suggest();
+  assistant.drafts.push(draft);
+  await page.goto(`/#/draft/${draft.id}`);
+  for (const [status, says] of [[409, 'A save may still be in progress. Try again in 90 seconds.'], [410, 'This draft is no longer available.']] as const) {
+    assistant.refuses = { 'drafts discard': status };
+    if (status === 409) await button(page, 'Discard draft').click();
+    await button(page.getByRole('dialog'), 'Discard draft').click();
+    await expect(page.getByText(says)).toBeVisible();
+  }
+  await expect(title(page, 'Connected apps')).toBeVisible();
+});
+
+test('a lesson never goes in with the sample, even in the same language', async ({ page, assistant }) => {
+  await page.goto('/#/sample');
+  await expect(lessonName(page)).toHaveValue('On the table');
+  const draft = suggest({ language: 'Indonesian' });
+  assistant.drafts.push(draft);
+  await page.goto(`/#/draft/${draft.id}`);
+  // There's nothing of their own to choose from, so there's only a name to give.
+  await expect(page.getByLabel('Language', { exact: true })).toHaveValue('Indonesian');
+  await add(page).click();
+  await expect(lessonName(page)).toHaveValue('At the market');
+  await page.goto('/#/settings');
+  await expect(page.getByLabel('Name of Indonesian')).toHaveCount(2);
+  await button(page, 'Remove it').click();
+  await expect(page.getByLabel('Name of Indonesian')).toHaveCount(1);
+  await expect(page.getByText('1 lesson, 3 items')).toBeVisible();
 });
 
 test('signing out leaves no half-reviewed draft in the tab', async ({ page, assistant }) => {

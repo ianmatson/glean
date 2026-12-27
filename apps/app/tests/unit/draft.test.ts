@@ -75,6 +75,18 @@ describe('reviewed lesson drafts', () => {
     expect(await current().version()).toBe(before);
   });
 
+  it('keeps approved lessons separate from the disposable sample, even with the same language name', async () => {
+    const { library } = await device();
+    await library.openSample();
+    const sample = library.languages.find(language => language.sample)!;
+    const input = draft();
+    await expect(library.addDraft(input, { languageId: sample.id })).rejects.toThrow();
+    await library.addDraft(input, { newLanguage: sample.name });
+    expect(library.lesson(input.id)?.languageId).not.toBe(sample.id);
+    await library.deleteLanguage(sample.id);
+    expect(library.itemsOf(input.id)).toHaveLength(2);
+  });
+
   it('leaves one copy after a simultaneous save, a speaker correction and a retry', async () => {
     const { library, open } = await device(true);
     const languageId = await library.createLanguage('Chosen');

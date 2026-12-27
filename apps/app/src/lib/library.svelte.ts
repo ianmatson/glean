@@ -238,6 +238,8 @@ export class Library {
       // Stable keys let two identical saves converge even before the devices have synced.
       const rows: Change[] = [];
       let language = 'languageId' in target ? this.language(target.languageId) : this.#named(target.newLanguage);
+      // Removing the bundled sample deletes its entire language.
+      if (language?.sample) throw new DOMException('Choose your own language', 'DataError');
       if (!language) {
         if (!('newLanguage' in target) || this.language(`mcp-${id}`)) throw new Changed();
         language = { id: `mcp-${id}`, name: target.newLanguage, sample: false, ...stamp() };

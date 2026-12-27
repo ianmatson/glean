@@ -18,8 +18,8 @@
   /** Everything a chat app suggested, to change, reorder or leave out before any of it is kept. */
   let { draft, saving = $bindable(), ongone }: { draft: Draft; saving: boolean; ongone: () => void } = $props();
   const same = (one: string, other: string) => one.trim().toLocaleLowerCase() === other.trim().toLocaleLowerCase();
-  /** The sample's language can be removed along with everything in it, so it's only offered to someone already working there. */
-  const languages = $derived(languagesInOrder().filter((language) => !language.sample || library.lessonsOf(language.id).some((lesson) => !lesson.sample)));
+  /** Never the sample's: removing the sample deletes every lesson in it. One of their own can have the same name. */
+  const languages = $derived(languagesInOrder().filter((language) => !language.sample));
 
   const fresh = (): Review => ({
     title: draft.title, level: draft.level,
@@ -35,7 +35,7 @@
   });
 
   /** One of theirs, whether it was picked or its name was typed again. */
-  const language = $derived(languages.find(({ id }) => id === review.language) ?? languages.find(({ name, sample }) => !sample && same(name, review.name)));
+  const language = $derived(languages.find(({ id }) => id === review.language) ?? languages.find(({ name }) => same(name, review.name)));
   const picked = $derived(languages.some(({ id }) => id === review.language) ? review.language : '');
   const kept = $derived(review.rows.filter((row) => row.kept));
   const lessons = $derived(new Set(language ? library.lessonsOf(language.id).map(({ id }) => id) : []));
@@ -127,7 +127,7 @@
       if (status === 404 || status === 410) return ongone();
       if (status === 401) void account.check();
       problem = error instanceof DOMException && error.name === 'QuotaExceededError' ? 'This device is out of space, so nothing was added.'
-        : status === 409 ? 'This draft is open somewhere else. Try again in a minute.'
+        : status === 409 ? 'A save may still be in progress. Try again in 90 seconds.'
         : navigator.onLine ? 'We couldn’t add the lesson. Try again.' : 'You’re offline. Connect and try again.';
     }
   }
@@ -136,19 +136,21 @@
     if (doing) return;
     doing = true;
     stuck = '';
+    let gone = false;
     try {
       await discardDraft(draft.id);
     } catch (error) {
       const status = (error as { status?: number })?.status;
-      if (status !== 404 && status !== 410) {
+      gone = status === 404 || status === 410;
+      if (!gone) {
         doing = false;
         if (status === 401) void account.check();
-        stuck = status === 409 ? 'This draft is open somewhere else. Try again in a minute.' : navigator.onLine ? 'We couldn’t discard the draft. Try again.' : 'You’re offline. Connect and try again.';
+        stuck = status === 409 ? 'A save may still be in progress. Try again in 90 seconds.' : navigator.onLine ? 'We couldn’t discard the draft. Try again.' : 'You’re offline. Connect and try again.';
         return;
       }
     }
     forgetReview(draft.id);
-    notice.show('The draft was discarded.');
+    notice.show(gone ? 'This draft is no longer available.' : 'The draft was discarded.');
     close();
     router.leave('#/connections');
   }
