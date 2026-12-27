@@ -101,6 +101,41 @@ it('finalizes complete stories in order even if the second encoder flushes first
   expect(audio).toEqual(['firstpartend', 'secondend']);
 });
 
+it('identifies equal-length parts by their content across sync, backup and restore', async () => {
+  const { recorder, advance, library, Library, db, lessonId } = await setup(true);
+  advance(3600);
+  encoders[0]!.emit('one');
+  encoders[0]!.flush();
+  advance(10);
+  encoders[1]!.emit('two');
+  const saving = recorder.stop();
+  encoders[1]!.flush();
+  await saving;
+
+  const { localManifest } = await import('../../src/lib/sync-files');
+  const { createBackup, restoreBackup, sha256 } = await import('../../src/lib/backup');
+  const digests = await Promise.all(['oneend', 'twoend'].map(s => sha256(new TextEncoder().encode(s))));
+  async function check(target: InstanceType<typeof Library>) {
+    const store = db.current();
+    const manifest = await localManifest(store, await store.version(), new AbortController().signal);
+    expect(manifest.files.map(file => file.size)).toEqual([6, 6]);
+    const ordered = target.tellingsOf(lessonId).map(item => {
+      const media = target.mainClip(item)!.media;
+      if (media.kind !== 'blob') throw new Error('Missing recording');
+      return manifest.files.find(file => file.id === media.id)!.hashes[0];
+    });
+    expect(ordered).toEqual(digests);
+  }
+  await check(library);
+  const archive = await createBackup(library);
+  await db.current().close();
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const restored = new Library();
+  await restored.load();
+  await restoreBackup(restored, archive);
+  await check(restored);
+});
+
 it('rotates on size before the timer, keeps a short tail, and cleans drafts atomically', { timeout: 20_000 }, async () => {
   const { recorder, advance, db, library, itemId } = await setup();
   advance(20);

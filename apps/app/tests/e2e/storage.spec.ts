@@ -3,7 +3,7 @@ import { open, writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { storageCopy } from '../../src/lib/storage-copy';
 import { Accounts, ANA, BEN, LIMIT, storeOf } from './accounts';
-import { activity, button, cutOff, expect, fakeMicrophone, fitsWidth, listenIn, newLesson, paste, position, recordingSeconds, signIn, signOut, sounds, test, tone } from './helpers';
+import { activity, button, cutOff, expect, fakeMicrophone, fitsWidth, newLesson, paste, position, recordingSeconds, signIn, signOut, test, tone } from './helpers';
 
 const state = (page: Page) => page.getByRole('status', { name: 'Sync', exact: true });
 const is = (page: Page, now: string) => expect(state(page)).toHaveAttribute('data-state', now, { timeout: 12_000 });
@@ -100,16 +100,75 @@ test('a recording that was cut off can be downloaded, and is still there afterwa
 });
 
 test.describe('a take that goes on for more than an hour', () => {
-  /** An hour goes by at once. What's recorded on either side of it is real. */
+  /** An hour goes by at once. What's recorded on either side of it is real, and sounds different. */
   const anHour = (page: Page) => page.evaluate(() => {
+    for (const tone of (window as unknown as { tones?: OscillatorNode[] }).tones ?? []) tone.frequency.value = 880;
     const now = performance.now.bind(performance);
     performance.now = () => now() + 3_601_000;
   });
+
+  /** Tells sounds apart by what's in them. Two recordings can be exactly as big as each other. */
+  async function listenClosely(page: Page) {
+    await page.addInitScript(() => {
+      const tones: OscillatorNode[] = [];
+      const heard: string[] = [];
+      Object.assign(window, { tones, heard });
+      const { start } = OscillatorNode.prototype;
+      OscillatorNode.prototype.start = function (when) {
+        tones.push(this);
+        start.call(this, when);
+      };
+      const files = new Map<string, Blob>();
+      const { createObjectURL } = URL;
+      URL.createObjectURL = (file: Blob) => {
+        const url = createObjectURL.call(URL, file);
+        files.set(url, file);
+        return url;
+      };
+      const known = new WeakSet<HTMLMediaElement>();
+      const { play } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        if (!known.has(this)) {
+          known.add(this);
+          let last = '';
+          // Not just asked for: some of it has gone by.
+          this.addEventListener('timeupdate', async () => {
+            const file = files.get(this.src);
+            if (!file || this.src === last || this.currentTime < 0.3) return;
+            last = this.src;
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+            heard.push([...hash].map((byte) => byte.toString(16).padStart(2, '0')).join(''));
+          });
+        }
+        return play.call(this);
+      };
+    });
+  }
+  const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+
+  /** A checksum of the sound kept for each part of a story, by the name of the part. */
+  const recordings = (page: Page) => page.evaluate(async (library) => {
+    const finished = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await finished(indexedDB.open(library));
+    const store = db.transaction(['items', 'clips', 'blobs']);
+    const all = <T>(name: string) => finished<T[]>(store.objectStore(name).getAll());
+    const [items, clips, blobs] = await Promise.all([all<{ cue: string; mainClipId: string }>('items'), all<{ id: string; media: { id: string } }>('clips'), all<{ id: string; data: ArrayBuffer }>('blobs')]);
+    db.close();
+    const entries = await Promise.all(items.map(async ({ cue, mainClipId }) => {
+      const { media } = clips.find(({ id }) => id === mainClipId)!;
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', blobs.find(({ id }) => id === media.id)!.data));
+      return [cue, [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('')];
+    }));
+    return Object.fromEntries(entries) as Record<string, string>;
+  }, storeOf(ANA));
   const saved = (page: Page, n: number) => page.getByText(`${storageCopy.continuing} ${storageCopy.partSaved(n)}`);
 
   test('is kept in parts without stopping, and a story plays each of them', async ({ page }) => {
     await fakeMicrophone(page);
-    await listenIn(page);
+    await listenClosely(page);
     await newLesson(page, 'story');
     await button(page, 'Record').click();
     await expect.poll(() => recordingSeconds(page)).toBeGreaterThanOrEqual(2);
@@ -130,16 +189,20 @@ test.describe('a take that goes on for more than an hour', () => {
     await expect(page.getByLabel('Name of this recording')).toHaveValue('Recording 2');
     await expect(page.getByText(storageCopy.continuing)).toHaveCount(0);
 
-    for (const [index, name] of ['Recording 2', 'First telling'].entries()) {
+    const kept = await recordings(page);
+    expect(Object.keys(kept).sort()).toEqual(['First telling', 'Recording 2']);
+    expect(new Set(Object.values(kept)).size, 'two different recordings').toBe(2);
+    // The second starts while the first may still be playing, and has to take its place.
+    const played: string[] = [];
+    for (const name of ['Recording 2', 'First telling']) {
       await button(parts, name).click();
+      await expect(button(parts, name)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByLabel('Name of this recording')).toHaveValue(name);
       await button(page, 'Play').click();
-      await expect.poll(async () => (await sounds(page)).played.length).toBe(index + 1);
+      played.push(kept[name]!);
+      await expect.poll(() => heard(page), `what played for ${name}`).toEqual(played);
       await expect.poll(async () => Number(await position(page).inputValue())).toBeGreaterThan(0.3);
-      const pause = button(page, 'Pause');
-      if (await pause.isVisible()) await page.keyboard.press('Escape');
     }
-    const { played } = await sounds(page);
-    expect(new Set(played).size, 'two different sounds').toBe(2);
   });
 
   test('says so beside an item, whose parts become its takes', async ({ page }) => {
