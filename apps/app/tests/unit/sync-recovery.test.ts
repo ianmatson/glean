@@ -246,6 +246,50 @@ describe('cloud sync recovery', () => {
     }
   });
 
+  it('syncs offline recall on two devices without changing the content timestamp or retrying forever', async () => {
+    await seed(phone);
+    await sync(phone);
+    await sync(laptop);
+    const cup = (await phone.one('items', 'cup'))!;
+    const first = { id: 'one', at: 2, revision: '0123456789abcdef', direction: 'listen', grade: 'good',
+      due: 86400002, stability: 1, difficulty: 3, state: 2 } as const;
+    const second = { ...first, id: 'two', at: 3, direction: 'say' as const };
+    await phone.commit([{ store: 'items', put: { ...cup, recall: [first] } }]);
+    await laptop.commit([{ store: 'items', put: { ...cup, recall: [second] } }]);
+    await sync(phone);
+    await sync(laptop);
+    const revision = cloud.revision;
+    await sync(phone);
+    await sync(laptop);
+    for (const device of [phone, laptop]) {
+      expect(await device.all('items')).toStrictEqual([{ ...cup, recall: [first, second] }]);
+    }
+    expect(cloud.revision).toBe(revision);
+  });
+
+  it('keeps dated practice when an older app syncs an edit without the optional history', async () => {
+    await seed(phone);
+    const attempt = { id: 'one', at: 2, revision: '0123456789abcdef', direction: 'listen', grade: 'good',
+      due: 86400002, stability: 1, difficulty: 3, state: 2 } as const;
+    await edit(phone, { recall: [attempt] });
+    await sync(phone);
+    await sync(laptop);
+    await edit(laptop, { note: 'A new note', recall: undefined });
+    await sync(laptop);
+    await sync(phone);
+    expect(await phone.one('items', 'cup')).toMatchObject({ recall: [attempt], note: 'A new note' });
+    const revision = cloud.revision;
+    await sync(laptop);
+    await sync(phone);
+    expect(cloud.revision).toBe(revision);
+    expect(await laptop.rows()).toEqual(await phone.rows());
+    await laptop.commit([{ store: 'items', remove: 'cup' }, { store: 'clips', remove: 'take' },
+      { store: 'lessons', remove: 'lesson' }]);
+    await sync(laptop);
+    await sync(phone);
+    expect(await phone.all('items')).toEqual([]);
+  });
+
   it('preserves work entered during a pull, even if that pull must be retried', async () => {
     await seed(phone);
     await sync(phone);

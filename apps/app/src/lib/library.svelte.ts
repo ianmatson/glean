@@ -30,6 +30,27 @@ function group<T>(rows: readonly T[], key: (row: T) => string, order: (a: T, b: 
   return groups;
 }
 
+// A session can be planned outside a reactive effect. In that case a
+// disconnected derived value may rebuild its index for every single word.
+// The library replaces its raw arrays on every write, so use the array itself
+// as the cache key. Each read still subscribes to the current array.
+function index<T, V extends object>(build: (rows: T[]) => V) {
+  const cache = new WeakMap<T[], V>();
+  return (rows: T[]) => {
+    const found = cache.get(rows);
+    if (found) return found;
+    const value = build(rows);
+    cache.set(rows, value);
+    return value;
+  };
+}
+
+const lessonById = index((rows: Lesson[]) => new Map(rows.map(row => [row.id, row])));
+const itemById = index((rows: Item[]) => new Map(rows.map(row => [row.id, row])));
+const itemsByLesson = index((rows: Item[]) => group(rows, item => item.lessonId, (a, b) => a.order - b.order || a.createdAt - b.createdAt));
+const clipsByItem = index((rows: Clip[]) => group(rows, clip => clip.itemId, (a, b) => b.createdAt - a.createdAt));
+const tellingOf = index((rows: Item[]) => new Map(rows.flatMap(item => item.stepId ? [[`${item.stepId}/${item.passId}`, item] as const] : [])));
+
 const FIRST_TITLE: Record<Level, string> = { words: 'First words', routines: 'A routine', stories: 'A story' };
 
 export interface NewItem {
@@ -68,13 +89,6 @@ export class Library {
   lessons = $state.raw<Lesson[]>([]);
   items = $state.raw<Item[]>([]);
   clips = $state.raw<Clip[]>([]);
-
-  // Thousands of items stay quick because nothing has to search the whole list.
-  #lessonById = $derived(new Map(this.lessons.map((row) => [row.id, row])));
-  #itemById = $derived(new Map(this.items.map((row) => [row.id, row])));
-  #itemsByLesson = $derived(group(this.items, (item) => item.lessonId, (a, b) => a.order - b.order || a.createdAt - b.createdAt));
-  #clipsByItem = $derived(group(this.clips, (clip) => clip.itemId, (a, b) => b.createdAt - a.createdAt));
-  #tellingOf = $derived(new Map(this.items.flatMap((item) => (item.stepId ? [[`${item.stepId}/${item.passId}`, item] as const] : []))));
 
   #queue: Promise<unknown> = Promise.resolve();
   #channel: BroadcastChannel | null = null;
@@ -137,21 +151,21 @@ export class Library {
 
   // Reading
 
-  lesson = (id: string) => this.#lessonById.get(id);
+  lesson = (id: string) => lessonById(this.lessons).get(id);
   language = (id: string) => this.languages.find((language) => language.id === id);
-  item = (id: string | undefined) => (id ? this.#itemById.get(id) : undefined);
+  item = (id: string | undefined) => (id ? itemById(this.items).get(id) : undefined);
   /** Newest work first. */
   lessonsOf = (languageId: string) => this.lessons.filter((lesson) => lesson.languageId === languageId).sort((a, b) => b.updatedAt - a.updatedAt);
   /** Everything in a lesson, in order, whatever it is. */
-  itemsOf = (lessonId: string) => this.#itemsByLesson.get(lessonId) ?? [];
+  itemsOf = (lessonId: string) => itemsByLesson(this.items).get(lessonId) ?? [];
   /** The pictures and expressions themselves: not other tellings of a step, story recordings or words kept from them. */
   cardsOf = (lessonId: string) => this.itemsOf(lessonId).filter((item) => !item.stepId && !item.origin && item.kind !== 'telling');
   tellingsOf = (lessonId: string) => this.itemsOf(lessonId).filter((item) => item.kind === 'telling');
   keptFrom = (lessonId: string) => this.itemsOf(lessonId).filter((item) => !!item.origin);
   /** How a step was told in one pass. The first pass is the step itself. */
-  told = (step: Item, passId: string) => (passId ? this.#tellingOf.get(`${step.id}/${passId}`) : step);
+  told = (step: Item, passId: string) => (passId ? tellingOf(this.items).get(`${step.id}/${passId}`) : step);
   /** Newest first. */
-  clipsOf = (itemId: string) => this.#clipsByItem.get(itemId) ?? [];
+  clipsOf = (itemId: string) => clipsByItem(this.clips).get(itemId) ?? [];
   mainClip = (item: Item) => {
     const clips = this.clipsOf(item.id);
     return clips.find((clip) => clip.id === item.mainClipId) ?? clips[0];
@@ -161,12 +175,12 @@ export class Library {
   cueOf = (item: Item): string => item.cue || this.item(item.stepId)?.cue || '';
   passOf = (item: Item) => (item.passId ? this.lesson(item.lessonId)?.passes?.find((pass) => pass.id === item.passId)?.name : undefined);
   /** Whatever can be practiced on its own: story recordings have their own place. */
-  heard = (items: readonly Item[]) => items.filter((item) => item.kind !== 'telling' && this.#clipsByItem.has(item.id));
+  heard = (items: readonly Item[]) => items.filter((item) => item.kind !== 'telling' && clipsByItem(this.clips).has(item.id));
 
   progress = (lessonId: string): Progress => {
-    const items = this.itemsOf(lessonId).filter((item) => item.kind !== 'telling' && (!item.stepId || this.#clipsByItem.has(item.id) || item.expression));
+    const items = this.itemsOf(lessonId).filter((item) => item.kind !== 'telling' && (!item.stepId || clipsByItem(this.clips).has(item.id) || item.expression));
     const count = (test: (item: Item) => boolean) => items.reduce((sum, item) => sum + Number(test(item)), 0);
-    return { items: items.length, recorded: count((item) => this.#clipsByItem.has(item.id)), written: count((item) => !!item.expression), checked: count(isChecked), flagged: count((item) => item.flagged) };
+    return { items: items.length, recorded: count((item) => clipsByItem(this.clips).has(item.id)), written: count((item) => !!item.expression), checked: count(isChecked), flagged: count((item) => item.flagged) };
   };
 
   // Languages

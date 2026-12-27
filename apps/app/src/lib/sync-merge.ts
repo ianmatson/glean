@@ -1,3 +1,4 @@
+import { mergeAttempts } from './recall-history';
 import type { Clip, Item, Language, Lesson, Line, MediaRef } from './types';
 
 export type Rows = { languages: Language[]; lessons: Lesson[]; items: Item[]; clips: Clip[] };
@@ -102,6 +103,7 @@ function mergeItem(base: Item | undefined, local: Item, remote: Item): Item {
     : remote.mainClipId === base?.mainClipId ? local.mainClipId : local.mainClipId ?? remote.mainClipId;
   const item = fields(base, local, remote, {
     checked, mainClipId, right: total('right'), missed: total('missed'), lines: lines(base?.lines, local.lines, remote.lines),
+    recall: mergeAttempts(local.recall, remote.recall),
   });
   // An old backup may have a stale (and therefore inactive) check of its
   // own. Never create such a pair by taking a check from the other device.

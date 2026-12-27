@@ -17,7 +17,8 @@
     "@fontsource/gentium": "^6.0.0",
     "@lucide/svelte": "^1.96.0",
     "fflate": "^0.8.4",
-    "idb": "^8.0.4"
+    "idb": "^8.0.4",
+    "ts-fsrs": "6.0.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

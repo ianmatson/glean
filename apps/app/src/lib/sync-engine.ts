@@ -1,4 +1,5 @@
 import { Changed, type Change, type Store } from './db';
+import { mergeAttempts } from './recall-history';
 import { downloadManifest, localManifest, materialize, meta, sendManifest, separateFiles, type Manifest, type Progress } from './sync-files';
 import { reconcile, type Rows } from './sync-merge';
 import { Cloud, SyncError } from './sync-wire';
@@ -27,6 +28,21 @@ function difference(local: Rows, merged: Rows) {
   }
   if (merged.lessons.some(lesson => lesson.sample)) changes.push(meta('sample-added', true));
   return changes;
+}
+
+// A device running a build from before Recall can publish a valid snapshot
+// without the optional histories. Even a clean receiver should keep its own
+// dated attempts on surviving items. Never resurrect a deleted word.
+function receiveRows(local: Rows, incoming: Rows): Rows {
+  const histories = new Map(local.items.filter(item => item.recall?.length).map(item => [item.id, item]));
+  if (!histories.size) return incoming;
+  const items = incoming.items.map(item => {
+    const ours = histories.get(item.id);
+    if (!ours || ours.lessonId !== item.lessonId) return item;
+    const recall = mergeAttempts(item.recall, ours.recall);
+    return recall === item.recall ? item : { ...item, recall };
+  });
+  return { ...incoming, items };
 }
 
 type Apply = (task: () => Promise<void>) => Promise<void>;
@@ -65,7 +81,7 @@ export async function synchronize(store: Store, account: string, signal: AbortSi
     remote = await downloadManifest(cloud, head.parts);
     const incoming = separateFiles(local, remote);
     const result = same(local, base.snapshot)
-      ? { rows: incoming.rows, copies: new Map<string, string>(), conflicts: 0 }
+      ? { rows: receiveRows(local.rows, incoming.rows), copies: new Map<string, string>(), conflicts: 0 }
       : reconcile(base.snapshot.rows, local.rows, incoming.rows);
     ready();
     const { merged, changes } = await materialize(store, cloud, local, incoming, result.rows, result.copies, progress, version);

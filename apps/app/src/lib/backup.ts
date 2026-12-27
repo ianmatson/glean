@@ -2,8 +2,9 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { readOne, type Change } from './db';
 import { IMAGE_TYPE, LARGEST_FILE, SOUND_TYPE } from './files';
 import { newId, type Library } from './library.svelte';
+import { HISTORY, mergeAttempts } from './recall-history';
 import { SAMPLE_ASSET } from './sample';
-import { LEVELS, type Checked, type Clip, type Item, type Language, type Lesson, type Line, type MediaRef, type Origin, type Pass } from './types';
+import { LEVELS, type Attempt, type Checked, type Clip, type Item, type Language, type Lesson, type Line, type MediaRef, type Origin, type Pass } from './types';
 
 const FORMAT = 'glean-backup';
 /** 2 adds routines told several ways, story transcripts and checked writing. Version 1 files open as they always did. */
@@ -152,6 +153,29 @@ const optional = <K extends string, V>(row: Raw, key: K, read: () => V) => (row[
 
 const readPass = (row: Raw): Pass => ({ id: id(row, 'id'), name: text(row, 'name') });
 const readChecked = (row: Raw): Checked => ({ text: text(row, 'text'), at: count(row, 'at') });
+function readRecall(row: Raw): Attempt[] {
+  const seen = new Set<string>();
+  const counts = { listen: 0, say: 0 };
+  const attempts = list(row, 'recall', HISTORY * 2).map((entry): Attempt => {
+    const key = id(entry, 'id');
+    const { direction, grade, state } = entry;
+    const revision = text(entry, 'revision', 16);
+    const at = count(entry, 'at');
+    const due = count(entry, 'due');
+    const stability = count(entry, 'stability');
+    const difficulty = count(entry, 'difficulty');
+    if (seen.has(key) || !/^[0-9a-f]{16}$/.test(revision)
+      || (direction !== 'listen' && direction !== 'say') || counts[direction] >= HISTORY
+      || (grade !== 'again' && grade !== 'hard' && grade !== 'good')
+      || (state !== 1 && state !== 2 && state !== 3)
+      || !Number.isInteger(at) || at <= 0 || !Number.isInteger(due) || due <= at || due > 8e15
+      || stability < 0.001 || stability > 36500 || difficulty < 1 || difficulty > 10) throw bad('recall');
+    seen.add(key);
+    counts[direction]++;
+    return { id: key, at, revision, direction, grade, due, stability, difficulty, state };
+  });
+  return mergeAttempts(attempts) ?? [];
+}
 const readOrigin = (row: Raw): Origin => ({ itemId: id(row, 'itemId'), lineId: id(row, 'lineId'), at: maybe(row, 'at'), context: text(row, 'context') });
 const readLine = (row: Raw): Line => {
   const words = text(row, 'text');
@@ -211,6 +235,7 @@ export function checkRows(body: Raw, media: ReadonlyMap<string, { type: string }
       image: row.image === null ? null : refer(row.image, IMAGE_TYPE),
       flagged: row.flagged === true, mainClipId: row.mainClipId === null ? null : id(row, 'mainClipId'),
       right: count(row, 'right'), missed: count(row, 'missed'),
+      ...optional(row, 'recall', () => readRecall(row)),
       ...optional(row, 'checked', () => (row.checked === null ? null : readChecked(row.checked as Raw))),
       ...optional(row, 'kind', () => 'telling' as const),
       ...optional(row, 'lines', () => list(row, 'lines').map(readLine)),
@@ -283,11 +308,19 @@ export async function merge(library: Library, backup: Backup, lasting = false): 
 
   await library.write(async () => {
     const changes: Change[] = [];
-    /** Stores a file under an id nothing on this device uses. */
+    // A deleted item can still be in local trash. Reuse its exact picture
+    // when restoring so the practice prompt keeps its identity. Never share
+    // a live blob between owners, even when their pictures look identical.
+    const live = new Set([...library.lessons.flatMap(l => l.photos ?? []),
+      ...library.items.map(i => i.image), ...library.clips.map(c => c.media)]
+      .flatMap(ref => ref?.kind === 'blob' ? [ref.id] : []));
     const keep = async (ref: MediaRef): Promise<MediaRef> => {
       if (ref.kind === 'asset') return ref;
       const { type, data } = backup.media.get(ref.id)!;
-      const blobId = (await readOne('blobs', ref.id)) ? newId() : ref.id;
+      const stored = await readOne('blobs', ref.id);
+      if (stored && !live.has(ref.id) && stored.type === type && IMAGE_TYPE.test(type)
+        && await sha256(stored.data) === incoming(ref)) return ref;
+      const blobId = stored ? newId() : ref.id;
       // Another copy of a long recording is a lot to ask of a phone, so only where it's part of something larger.
       const whole = data.byteLength === data.buffer.byteLength ? data : data.slice();
       changes.push({ store: 'blobs', put: { id: blobId, type, data: whole.buffer as ArrayBuffer } });
@@ -325,9 +358,18 @@ export async function merge(library: Library, backup: Backup, lasting = false): 
       const itemId = clash ? item.id + (await suffix(picture + item.lessonId)) : item.id;
       const current = items.get(itemId);
       const clipIds = await addClips(item, itemId, clash);
-      if (!newer(item, current)) continue;
+      // A practice attempt doesn't change the edit time. Join the two histories
+      // even when the lesson text on this device is the newer version.
+      const recall = mergeAttempts(current?.recall, item.recall);
+      if (current && !newer(item, current)) {
+        if (recall && recall !== current.recall) {
+          changes.push({ store: 'items', put: { ...current, recall } });
+          result.updated++;
+        }
+        continue;
+      }
       const image = minePicture && !clash ? mine!.image : current?.image ?? (item.image && (await keep(item.image)));
-      changes.push({ store: 'items', put: { ...item, id: itemId, image, mainClipId: item.mainClipId && clipIds.get(item.mainClipId)! } });
+      changes.push({ store: 'items', put: { ...item, id: itemId, image, mainClipId: item.mainClipId && clipIds.get(item.mainClipId)!, ...(recall && { recall }) } });
       result[clash ? 'copied' : current ? 'updated' : 'added']++;
     }
 

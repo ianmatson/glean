@@ -74,6 +74,20 @@ export interface Origin {
   context: string;
 }
 
+/** Personal recall of one particular prompt. Never a speaker check. */
+export interface Attempt {
+  id: string;
+  at: number;
+  revision: string;
+  direction: 'listen' | 'say';
+  grade: 'again' | 'hard' | 'good';
+  /** The FSRS-6 state immediately after this answer. */
+  due: number;
+  stability: number;
+  difficulty: number;
+  state: 1 | 2 | 3;
+}
+
 export interface Item extends Base {
   lessonId: string;
   order: number;
@@ -89,6 +103,7 @@ export interface Item extends Base {
   mainClipId: string | null;
   right: number;
   missed: number;
+  recall?: Attempt[];
   checked?: Checked | null;
   /** A long recording of a story, with its transcript in `lines`. */
   kind?: 'telling';
