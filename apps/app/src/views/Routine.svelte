@@ -57,7 +57,7 @@
   {#if arranging}
     <section><Arrange bind:items={arranging} /><div class="done"><button class="btn primary" onclick={arranged}>Done</button></div></section>
   {:else}
-    <Setting {lesson} label="Where it happens" placeholder="Who is there, and what they need before they start" />
+    <Setting {lesson} label="Where it happens" placeholder="Who’s there? What do they need?" />
     {#if steps.length}
       <div class="ways"><Passes {lesson} pass={pass?.id ?? ''} onpick={pick} /><Activities {lesson} items={told} pass={pass?.id} /></div>
     {/if}
@@ -91,7 +91,7 @@
             </li>
           {/each}
         </ol>
-      {:else}<p class="soft hint">Name each step in a few words, or take a picture of it as it happens. You can record them later, in one go.</p>{/if}
+      {:else}<p class="soft hint">Write down each step or take a photo. You can record the audio later.</p>{/if}
     </section>
   {/if}
 </main>

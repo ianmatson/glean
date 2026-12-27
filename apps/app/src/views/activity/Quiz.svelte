@@ -173,7 +173,7 @@
       {/key}
     </div>
   {:else}
-    <Blank title="A quiz needs two that look different">Add another picture, or give this one a reminder, and there will be something to choose between.{#snippet actions()}<a class="btn primary" href={pool.back}>Go back</a>{/snippet}</Blank>
+    <Blank title="The choices look the same">Use different pictures or reminders for at least two words.{#snippet actions()}<a class="btn primary" href={pool.back}>Go back</a>{/snippet}</Blank>
   {/if}
 
   {#snippet above()}

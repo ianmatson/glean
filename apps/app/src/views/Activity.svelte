@@ -28,11 +28,11 @@
     return pool.heard.length ? '' : 'sound';
   });
   const WHY = {
-    pictures: ['The table is empty', 'Add a few pictures or expressions first. Two are enough to begin.'],
-    items: ['Nothing to record yet', 'Add a few pictures or expressions first. Two are enough to begin.'],
-    words: ['Nothing to check yet', 'Write down what you hear, any way that helps. Your speaker can tell you if it’s right.'],
-    sound: ['Nothing recorded yet', 'Record what your speaker says, or import a sound, and it will be here to practice with.'],
-    another: ['Comparing needs two recordings', 'With one more, you can go back and forth between them.'],
+    pictures: ['The table is empty', 'Add a picture or an expression first.'],
+    items: ['Nothing to record yet', 'Add a picture or an expression first.'],
+    words: ['Nothing to check yet', 'Write down what you hear, then check it with the speaker.'],
+    sound: ['Nothing recorded yet', 'Record the speaker or import an audio file.'],
+    another: ['One recording so far', 'Add another to compare them.'],
   };
 </script>
 

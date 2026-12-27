@@ -120,12 +120,12 @@
     {#if items.length > limit}<div class="more" {@attach more}></div>{/if}
   {:else if narrowed}
     <Blank title="Nothing matches">
-      {show === 'bookmarked' ? 'Bookmark a word anywhere and it will be waiting here.' : 'Try fewer letters, or show everything.'}
+      {show === 'bookmarked' ? 'Bookmark a word in any lesson to see it here.' : 'Try a shorter search.'}
       {#snippet actions()}<button class="btn" onclick={() => narrow({ q: '', show: '', level: '', lesson: '' })}>Show everything</button>{/snippet}
     </Blank>
   {:else}
-    <Blank title="Every word you gather ends up here">
-      Search them, bookmark them and practice across lessons.
+    <Blank title="Your library is empty">
+      Add a lesson to start practicing.
       {#snippet actions()}<a class="btn primary" href="#/new">Start a lesson</a>{/snippet}
     </Blank>
   {/if}

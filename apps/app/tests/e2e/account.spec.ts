@@ -19,11 +19,11 @@ async function rename(page: Page, name: string) {
 
 test('an email and the code sent to it are all it takes', async ({ page, accounts }) => {
   await page.goto('/');
-  await expect(title(page, 'Learn a language from the people who speak it')).toBeVisible();
+  await expect(title(page, 'Sign in to Glean')).toBeVisible();
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await email(page).fill('ana@');
   await button(page, 'Continue').click();
-  await expect(page.getByRole('alert')).toHaveText('That doesn’t look like a whole email address.');
+  await expect(page.getByRole('alert')).toHaveText('Enter a valid email address.');
   await email(page).fill('Ana@Example.org');
   await button(page, 'Continue').click();
   await expect(title(page, 'Check your email')).toBeVisible();
@@ -55,7 +55,7 @@ test('an email and the code sent to it are all it takes', async ({ page, account
 
 test('a link to the sample leads there once someone is in', async ({ page, accounts }) => {
   await page.goto('/#/sample/table');
-  await expect(page.getByText('Sign in and the sample lesson opens')).toBeVisible();
+  await expect(page.getByText('Sign in to try a lesson')).toBeVisible();
   await signIn(page, accounts);
   await expect(tiles(page)).toHaveCount(2);
   await button(page, 'Close').click();
@@ -92,13 +92,13 @@ test('wrong codes say so, and after five only a new one works', async ({ page, a
     await expect.poll(attempts).toBe(before + 1);
     await expect(page.getByRole('alert')).toHaveText(says);
   };
-  for (const digits of ['000001', '000002', '000003', '000004']) await guess(digits, 'That isn’t the code. Check the newest email and try again.');
-  await guess('000005', /^That code has stopped working after five tries\./);
+  for (const digits of ['000001', '000002', '000003', '000004']) await guess(digits, 'Incorrect code. Try the one in your latest email.');
+  await guess('000005', /^Too many attempts\./);
   await expect(button(page, 'Sign in')).toBeDisabled();
   await button(page, 'Send a new code').click();
-  await expect(page.getByText('A new code is on its way.')).toBeVisible();
+  await expect(page.getByText('We sent a new code.')).toBeVisible();
   const [old, fresh] = accounts.inbox.map((mail) => mail.code);
-  await guess(old!, /^That isn’t the code/);
+  await guess(old!, /^Incorrect code/);
   await code(page).fill(fresh!);
   await expect(language(page)).toBeVisible();
 });
@@ -128,7 +128,7 @@ test('the code step is still there after looking at the email, and going back co
   await button(other, 'Continue').click();
   await expect(other.getByRole('alert')).toContainText('You can get another in');
   await button(other, 'Enter a code you already have').click();
-  await expect(other.getByRole('status')).toHaveText('It only works in the browser where you asked for it.');
+  await expect(other.getByRole('status')).toHaveText('Use the browser where you requested the code.');
   await code(other).fill(accounts.inbox.at(-1)!.code);
   await expect(language(other)).toBeVisible();
 });
@@ -146,7 +146,7 @@ test('an address is only kept for as long as its code works', async ({ page }) =
   await expect(page.getByText(ANA.email)).toBeVisible();
   expect(await kept()).toContain(ANA.email);
   await page.clock.fastForward('00:11');
-  await expect(page.getByRole('alert')).toHaveText('That code has run out. Send a new one.');
+  await expect(page.getByRole('alert')).toHaveText('That code expired. Send a new one.');
   expect(await kept()).not.toContain('example.org');
   await page.reload();
   await expect(email(page)).toHaveValue('');

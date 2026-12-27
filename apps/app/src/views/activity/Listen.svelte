@@ -103,7 +103,7 @@
   {#snippet options()}{#if !over && item}<Bookmark {item} />{/if}{/snippet}
 
   {#if over || !item}
-    <Finish title={order.length === 1 ? 'That’s the one' : `That’s all ${order.length}`}>
+    <Finish title={order.length === 1 ? 'Playback complete' : `${order.length} played`}>
       {#snippet actions()}<button class="btn" onclick={() => { at = 0; void run(); }}>Go again</button><a class="btn primary" href={pool.back}>Done</a>{/snippet}
     </Finish>
   {:else}
@@ -121,9 +121,9 @@
   {#snippet above()}
     {#if !over}
       <Pick label="Pause to say it back" value={prefs.current.gap} options={[0, 1, 2, 3, 4, 5, 8, 12].map((gap) => ({ value: gap, label: gap ? `${gap} s pause` : 'No pause' }))} onchange={(gap) => prefs.set({ gap })} />
-      <Pick label="Times to play each one" value={prefs.current.repeats} options={[1, 2, 3, 4, 5].map((times) => ({ value: times, label: times === 1 ? 'Once each' : times === 2 ? 'Twice each' : `${times} times each` }))} onchange={(repeats) => prefs.set({ repeats })} />
+      <Pick label="Plays per recording" value={prefs.current.repeats} options={[1, 2, 3, 4, 5].map((times) => ({ value: times, label: times === 1 ? 'Once each' : times === 2 ? 'Twice each' : `${times} times each` }))} onchange={(repeats) => prefs.set({ repeats })} />
       <button class={['btn small', { picked: prefs.current.shuffle }]} aria-pressed={prefs.current.shuffle} onclick={mix}><Shuffle /><span class="wide">Shuffle</span></button>
-      <button class={['round small filled', { picked: prefs.current.around }]} aria-pressed={prefs.current.around} aria-label="Go round again at the end" title="Go round again at the end" onclick={() => prefs.set({ around: !prefs.current.around })}><Repeat /></button>
+      <button class={['round small filled', { picked: prefs.current.around }]} aria-pressed={prefs.current.around} aria-label="Repeat all" title="Repeat all" onclick={() => prefs.set({ around: !prefs.current.around })}><Repeat /></button>
     {/if}
   {/snippet}
 

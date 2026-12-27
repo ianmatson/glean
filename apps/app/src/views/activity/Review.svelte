@@ -87,15 +87,15 @@
           <button role="menuitem" onclick={() => { close(); player.stop(); editing = item.id; }}><Pencil />Open the details</button>
           <button role="menuitem" onclick={() => { close(); go(0); }}><Repeat />Start again from the first</button>
           <hr />
-          <button role="menuitemcheckbox" aria-checked={prefs.current.onward} onclick={() => { prefs.set({ onward: !prefs.current.onward }); close(); }}><span>Go on by itself<small>Plays the next one when this ends</small></span></button>
+          <button role="menuitemcheckbox" aria-checked={prefs.current.onward} onclick={() => { prefs.set({ onward: !prefs.current.onward }); close(); }}><span>Autoplay<small>Play the next recording automatically</small></span></button>
         {/snippet}
       </Menu>
     {/if}
   {/snippet}
 
   {#if over || !item}
-    <Finish title={list.length === 1 ? 'That’s the one' : `That’s all ${list.length}`}>
-      {flagged ? `${flagged} ${flagged === 1 ? 'is' : 'are'} bookmarked to come back to.` : 'Bookmark the ones you’re unsure of, and they’ll gather in one place.'}
+    <Finish title={list.length === 1 ? 'Review complete' : `${list.length} reviewed`}>
+      {flagged ? `${flagged} bookmarked.` : 'Bookmark words to review them together.'}
       {#snippet actions()}
         <button class="btn" onclick={() => go(0)}>Go again</button>
         {#if flagged && pool.language}<a class="btn" href={libraryPath({ show: 'bookmarked' }, 'review')}>Review bookmarks</a>{/if}

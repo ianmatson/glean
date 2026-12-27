@@ -60,7 +60,7 @@
       {#if items.length}
         <ul>{#each items as item, n (item.id)}<li><ItemCard {item} {n} onopen={() => (editing = item.id)} /></li>{/each}</ul>
       {:else}
-        <p class="soft hint">Bring pictures of things your speaker will know at a glance. Two are enough to sit down together.</p>
+        <p class="soft hint">Add two pictures and ask the speaker to name each one.</p>
         <div class="blank" aria-hidden="true"><span></span><span></span><span></span></div>
       {/if}
       {#if lesson.sample}<p class="soft small">The voice is from Lingua Libre. <a href={creditsOf(lesson.id)} target="_blank" rel="noopener">Sample credits</a></p>{/if}

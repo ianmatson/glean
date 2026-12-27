@@ -7,6 +7,7 @@
   import LessonCard from '../components/LessonCard.svelte';
   import Rescue from '../components/Rescue.svelte';
   import Start from '../components/Start.svelte';
+  import SyncCopies from '../components/SyncCopies.svelte';
   import { library } from '../lib/library.svelte';
   import { prefs } from '../lib/prefs.svelte';
   import { libraryPath } from '../lib/route.svelte';
@@ -25,13 +26,13 @@
 <main class="wrap">
   <h1 tabindex="-1"><Languages {language} /></h1>
   <Rescue />
-
+  <SyncCopies />
   {#if last}
     <div class="lead">
       {#key last.id}<Again lesson={last} />{/key}
       <section class={['marked', { none: !flagged.length }]} aria-labelledby="marked">
         {#if flagged.length}
-          <a class="all" href={libraryPath({ show: 'bookmarked' })}><span class="many nums">{flagged.length}</span><h2 id="marked">{flagged.length === 1 ? 'bookmark' : 'bookmarks'} to come back to</h2></a>
+          <a class="all" href={libraryPath({ show: 'bookmarked' })}><span class="many nums">{flagged.length}</span><h2 id="marked">{flagged.length === 1 ? 'bookmark' : 'bookmarks'}</h2></a>
           {#if ready}
             <div class="go">
               {#each [['quiz', 'Quiz'], ['review', 'Review'], ['listen', 'Listen']] as const as [activity, name] (activity)}
@@ -42,7 +43,7 @@
         {:else}
           <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M6.5 4.2h11a1.3 1.3 0 0 1 1.3 1.3v14.1a.9.9 0 0 1-1.42.73L12 16.4l-5.38 3.93a.9.9 0 0 1-1.42-.73V5.5a1.3 1.3 0 0 1 1.3-1.3Z" /></svg>
           <h2 id="marked">Nothing bookmarked</h2>
-          <p>Mark what you don’t know yet. It gathers here, from every lesson, ready to practice.</p>
+          <p>Bookmark words from any lesson to practice them together.</p>
         {/if}
       </section>
     </div>

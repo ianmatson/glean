@@ -3,12 +3,17 @@ import { activity, button, expect, fitsWidth, newLesson, paste, picture, test, t
 test('a routine keeps its steps in order, on the page and on the table', async ({ page }) => {
   await newLesson(page, 'routine');
   const where = page.getByRole('textbox', { name: 'Where it happens' });
-  // On a narrow screen its hint takes two lines, and both are there to read.
+  // The hint should fit, and the field should grow when a longer description wraps.
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 375, height: 667 });
-  await expect.poll(() => where.evaluate((box) => [box.clientHeight > 60, box.scrollHeight - box.clientHeight <= 1])).toEqual([true, true]);
+  const fits = () => where.evaluate((box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1);
+  await expect(where).toHaveAttribute('placeholder', /\S/);
+  await expect.poll(fits).toBe(true);
+  const hintHeight = await where.evaluate((box) => box.clientHeight);
+  await where.fill('In the kitchen before sunrise, making a pot of tea for everyone coming over for breakfast.');
+  await expect.poll(() => where.evaluate((box) => box.clientHeight)).toBeGreaterThan(hintHeight);
+  await expect.poll(fits).toBe(true);
   await page.setViewportSize(size);
-  await where.fill('In the kitchen, before anyone is up');
   await page.getByLabel('Add a picture').setInputFiles(await picture(page, 'kitchen.jpg', '#964', 900));
   await expect(page.getByRole('img', { name: 'A routine, picture 1' })).toBeVisible();
   await paste(page, 'Light the stove\nPour the tea\nBoil the water');

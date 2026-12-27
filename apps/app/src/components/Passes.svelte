@@ -10,11 +10,11 @@
   let { lesson, pass, onpick }: { lesson: Lesson; pass: string; onpick: (id: string) => void } = $props();
   const passes = $derived([{ id: '', name: 'First telling' }, ...(lesson.passes ?? [])]);
   const IDEAS = [
-    ['Questions and answers', 'Ask about each step, and hear the answer'],
-    ['As instructions', 'Take this. Now do that.'],
-    ['Someone else doing it', 'What they do, step by step'],
-    ['As it happened yesterday', 'All of it, once it’s over'],
-    ['What is done to it', 'The water is boiled, the cup is filled'],
+    ['Questions and answers', '“What do you do next?”'],
+    ['As instructions', '“Pour the water into the cup.”'],
+    ['Someone else doing it', '“She pours the water.”'],
+    ['As it happened yesterday', '“I poured the water.”'],
+    ['What is done to it', '“The water is poured.”'],
   ] as const;
   const left = $derived(IDEAS.filter(([name]) => !lesson.passes?.some((entry) => entry.name === name)));
   let naming = $state(false);

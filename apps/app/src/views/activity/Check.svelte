@@ -92,7 +92,7 @@
 
   {#if over || !item || !entry}
     <Finish title={count === entries.length ? 'Everything is checked' : `${count} of ${entries.length} checked`}>
-      {count === entries.length ? 'If you change how something is written, it will wait here to be checked again.' : 'The rest will be here when you’re next together.'}
+      {count === entries.length ? 'If you edit the text, check it with the speaker again.' : 'You can check the rest later.'}
       {#snippet actions()}
         {#if count < entries.length}<button class="btn" onclick={() => { over = false; at = Math.max(0, next(-1)); }}>Check the rest</button>{/if}
         <a class="btn primary" href={pool.back}>Done</a>

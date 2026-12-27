@@ -43,7 +43,7 @@ test('a lesson made without a connection is there the next time, with or without
   await button(page, 'Add an expression').click();
   await page.getByLabel('Your reminder').fill('When someone leaves');
   await page.getByLabel('Your reminder').press('Enter');
-  await expect(page.getByText('1 added. Add another, or close.')).toBeVisible();
+  await expect(page.getByText('1 added.')).toBeVisible();
   await button(page.getByRole('dialog'), 'Close').click();
   await activity(page, 'Record').click();
   await record(page);
@@ -81,7 +81,7 @@ test.describe('signing in', () => {
     await expect(page.getByText('You’re offline. Connect to sign in.')).toBeVisible();
     await page.getByLabel('Your email').fill(ANA.email);
     await button(page, 'Continue').click();
-    await expect(page.getByRole('alert')).toHaveText('Glean couldn’t be reached. Check your connection, then try again.');
+    await expect(page.getByRole('alert')).toHaveText('Can’t reach Glean. Check your connection and try again.');
     await expect(page.getByRole('heading', { name: 'On the table' })).toHaveCount(0);
 
     await context.setOffline(false);

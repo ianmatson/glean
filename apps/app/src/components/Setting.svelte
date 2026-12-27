@@ -24,7 +24,7 @@
   {/if}
   <div class="about">
     {#key lesson.id}
-      {#if speaker}<div class="by"><Write value={lesson.speaker ?? ''} label="Told by" placeholder="Any name will do" maxlength={100} onsave={save('speaker')} /></div>{/if}
+      {#if speaker}<div class="by"><Write value={lesson.speaker ?? ''} label="Told by" placeholder="Nickname or initials" maxlength={100} onsave={save('speaker')} /></div>{/if}
       <Write value={lesson.about ?? ''} {label} {placeholder} lines={2} maxlength={2000} onsave={save('about')} />
     {/key}
     <AddPictures class="btn small quiet" label={photos.length ? 'Add another picture' : 'Add a picture'} onpicture={(picture) => library.addPhoto(lesson.id, picture)} />

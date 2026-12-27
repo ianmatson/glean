@@ -40,7 +40,7 @@
     {#snippet children(close)}
       <form id="add-language" onsubmit={(event) => { event.preventDefault(); void add().then(close); }}>
         <!-- svelte-ignore a11y_autofocus -->
-        <label class="field"><span>Name</span><input bind:value={name} maxlength="100" autocomplete="off" autofocus placeholder="Any language, by any name" /></label>
+        <label class="field"><span>Name</span><input bind:value={name} maxlength="100" autocomplete="off" autofocus placeholder="Language name" /></label>
       </form>
     {/snippet}
     {#snippet foot()}<button class="btn primary" form="add-language" disabled={!name.trim()}>Add</button>{/snippet}

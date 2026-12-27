@@ -13,7 +13,7 @@ test('bookmarks from every lesson come together, one language at a time', async 
   await button(page, 'Close').click();
   await button(page, 'Back to lessons').click();
 
-  await page.getByRole('link', { name: '2 bookmarks to come back to' }).click();
+  await page.getByRole('link', { name: '2 bookmarks' }).click();
   await expect(page.getByRole('button', { name: /^Open/ })).toHaveCount(2);
   await expect(button(page, 'Open Lime')).toBeVisible();
   const practice = page.getByRole('toolbar', { name: 'Practice these' });

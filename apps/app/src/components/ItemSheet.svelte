@@ -73,7 +73,7 @@
             </div>
           </div>
           <div class="fields">
-            <Write said value={item.expression} label={library.passOf(item) ?? 'What the speaker says'} placeholder="However you’d write it" onsave={writes(item.id, 'expression')} />
+            <Write said value={item.expression} label={library.passOf(item) ?? 'What the speaker says'} placeholder="Write what you hear" onsave={writes(item.id, 'expression')} />
             {#if item.expression}
               <p class={['state small', { checked: isChecked(item) }]}>
                 {#if isChecked(item)}<Glyph name="check" size={16} />Checked with a speaker on {day.format(item.checked!.at)}{:else}Not checked with a speaker yet{/if}
@@ -95,7 +95,7 @@
                 <ImportSound class="btn small on-raised" onsound={(sound, seconds) => library.addClip(item.id, sound, 'imported', seconds)} />
               </div>
               {#if recorder.error}<p class="problem small" role="alert">{recorder.error}</p>{/if}
-              {#if lesson?.level === 'stories' && !item.origin && library.mainClip(item)}<button class="btn small quiet story" onclick={() => { close(); void openAsTelling(item); }}><AudioLines />Open it with a transcript beside it</button>{/if}
+              {#if lesson?.level === 'stories' && !item.origin && library.mainClip(item)}<button class="btn small quiet story" onclick={() => { close(); void openAsTelling(item); }}><AudioLines />Open with transcript</button>{/if}
             </section>
             <button class="btn small quiet delete" onclick={remove}><Trash2 />Delete</button>
           </div>

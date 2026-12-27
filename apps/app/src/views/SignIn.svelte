@@ -32,14 +32,14 @@
   const left = $derived(Math.ceil(((step === 'code' ? (sent?.next ?? 0) : until) - now) / 1000));
   const spent = $derived(!!sent && (sent.tries >= CODE_TRIES || now - sent.at > CODE_LIFE));
 
-  const GLEAN = 'Learn a language from the people who speak it';
+  const GLEAN = 'Sign in to Glean';
   const HELLO = {
-    out: { title: 'You’re signed out', lead: 'Your library stays on this device. Sign in with the same email to open it again.' },
-    ended: { title: 'Sign in again', lead: 'Glean needs to check that it’s you. Everything you’ve made is still on this device.' },
-    someone: { title: 'Welcome back', lead: 'Your library is still on this device. Sign in with the same email to open it.' },
-    earlier: { title: 'Your lessons are still here', lead: 'Glean now opens with your email. Sign in once, then add them to your account. After that it works without a connection, as before.' },
-    sample: { title: GLEAN, lead: 'Sign in and the sample lesson opens: six everyday things, said by someone who speaks Indonesian.' },
-    nobody: { title: GLEAN, lead: 'Lay out some pictures. Listen. Keep what you hear, and practice with the same voices when you’re on your own.' },
+    out: { title: 'You’re signed out', lead: 'Sign in with the same email to reopen your library.' },
+    ended: { title: 'Sign in again', lead: 'Your session expired. Your lessons are still on this device.' },
+    someone: { title: 'Welcome back', lead: 'Use the same email to open your library.' },
+    earlier: { title: 'Your lessons are still here', lead: 'Sign in to add the lessons you made on this device to your account.' },
+    sample: { title: GLEAN, lead: 'Sign in to try a lesson with six photos and recordings in Indonesian.' },
+    nobody: { title: GLEAN, lead: 'Record a lesson with someone who speaks the language you’re learning. Practice with the recordings offline.' },
   };
   // Settled when it opens, so it doesn't change under someone who is already typing.
   const why = account.closed === 'out' || account.closed === 'ended' ? account.closed : account.seen;
@@ -56,11 +56,11 @@
 
   function explain(error: unknown): string {
     const reason = error instanceof ApiError ? error.problem : 'unavailable';
-    if (reason === 'invalid_email') return 'That doesn’t look like a whole email address.';
-    if (reason === 'unreachable') return 'Glean couldn’t be reached. Check your connection, then try again.';
-    if (reason === 'rate_limited') return doing === 'again' ? 'Too many codes have been sent. The newest one still works.' : 'That’s a lot of tries. Wait a minute, then try again.';
-    if (reason === 'invalid_code') return 'That isn’t the code. Check the newest email and try again.';
-    return step === 'email' ? 'The email couldn’t be sent. Try again in a minute.' : 'Signing in isn’t working right now. Try again in a minute.';
+    if (reason === 'invalid_email') return 'Enter a valid email address.';
+    if (reason === 'unreachable') return 'Can’t reach Glean. Check your connection and try again.';
+    if (reason === 'rate_limited') return doing === 'again' ? 'Too many codes have been sent. The newest one still works.' : 'Too many attempts. Try again in a minute.';
+    if (reason === 'invalid_code') return 'Incorrect code. Try the one in your latest email.';
+    return step === 'email' ? 'We couldn’t send the code. Try again in a minute.' : 'We couldn’t sign you in. Try again in a minute.';
   }
 
   async function run(what: typeof doing, task: () => Promise<void>) {
@@ -95,7 +95,7 @@
     event.preventDefault();
     const address = email.trim().toLowerCase();
     if (!looksLikeEmail(address)) {
-      problem = email.trim() ? 'That doesn’t look like a whole email address.' : 'Enter your email address first.';
+      problem = email.trim() ? 'Enter a valid email address.' : 'Enter your email address first.';
       return field?.focus();
     }
     // The one that has just been sent is still good.
@@ -111,7 +111,7 @@
     await account.send(sent!.email);
     now = Date.now();
     code = '';
-    news = 'A new code is on its way. Only the newest one works.';
+    news = 'We sent a new code. Only the newest one works.';
     field?.focus();
   });
 
@@ -119,7 +119,7 @@
   function have() {
     account.remember({ email: email.trim().toLowerCase(), at: Date.now(), next: until, tries: 0 });
     void toCode();
-    news = 'It only works in the browser where you asked for it.';
+    news = 'Use the browser where you requested the code.';
   }
 
   function typed(input: HTMLInputElement) {
@@ -162,15 +162,15 @@
       </div>
       <div class="note small" id="note">
         {#if until && left > 0}
-          <p role="alert">{@render said(left > 120 ? 'Too many codes have been sent.' : 'A code was asked for less than a minute ago.')}<span aria-live="off">You can get another in {inWhile(left)}.</span></p>
+          <p role="alert">{@render said(left > 120 ? 'Too many codes have been sent.' : 'We just sent a code.')}<span aria-live="off">You can get another in {inWhile(left)}.</span></p>
           <button type="button" class="link" onclick={have}>Enter a code you already have</button>
         {:else if problem}<p role="alert">{@render said(problem)}</p>
-        {:else}<p class="soft">{@render said(offline ? 'You’re offline. Connect to sign in. After that, Glean works without a connection.' : 'You’ll get a code by email. No password.')}</p>{/if}
+        {:else}<p class="soft">{@render said(offline ? 'You’re offline. Connect to sign in.' : 'We’ll email you a six-digit code.')}</p>{/if}
       </div>
     </form>
   {:else if sent}
     <h1 tabindex="-1">Check your email</h1>
-    <p class="lead" id="where">A six-digit code is on its way to <b>{#if sent.email.length > 30}{sent.email.split('@')[0]}<wbr />@{sent.email.split('@')[1]}{:else}{sent.email}{/if}</b>. <span>It works for ten minutes.</span></p>
+    <p class="lead" id="where">We sent a code to <b>{#if sent.email.length > 30}{sent.email.split('@')[0]}<wbr />@{sent.email.split('@')[1]}{:else}{sent.email}{/if}</b>. <span>It expires in 10 minutes.</span></p>
     <form novalidate onsubmit={(event) => { event.preventDefault(); enter(); }}>
       <label for="code">Six-digit code</label>
       <div class="entry">
@@ -178,10 +178,10 @@
         <button class="btn primary" aria-disabled={slow || spent}>{slow && doing === 'entering' ? 'Signing in…' : 'Sign in'}</button>
       </div>
       <div class="note small" id="note">
-        {#if spent}<p role="alert">{@render said(`${sent.tries >= CODE_TRIES ? 'That code has stopped working after five tries.' : 'That code has run out.'}${left > 0 ? '' : ' Send a new one.'}`)}</p>
+        {#if spent}<p role="alert">{@render said(`${sent.tries >= CODE_TRIES ? 'Too many attempts.' : 'That code expired.'}${left > 0 ? '' : ' Send a new one.'}`)}</p>
         {:else if problem}<p role="alert">{@render said(problem)}</p>
         {:else if news}<p role="status">{@render said(news)}</p>
-        {:else}<p class="soft">{@render said('Nothing yet? Give it a minute, then check spam.')}</p>{/if}
+        {:else}<p class="soft">{@render said('No email yet? Check your spam folder.')}</p>{/if}
       </div>
     </form>
     <div class="others">
@@ -193,7 +193,7 @@
       <button class="btn small quiet other" onclick={() => history.back()}>Use a different email</button>
     </div>
   {/if}
-  {#snippet foot()}<p>Lessons and recordings stay on this device.</p><a href="https://glean.ianm.app/">About Glean</a>{/snippet}
+  {#snippet foot()}<p>Cloud sync is optional.</p><a href="https://glean.ianm.app/">About Glean</a>{/snippet}
 </Front>
 
 <style>

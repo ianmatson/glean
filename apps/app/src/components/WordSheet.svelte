@@ -27,7 +27,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <label class="field"><span>{cueLabel}</span><input bind:this={first} bind:value={cue} maxlength="200" autocomplete="off" autofocus placeholder={cuePlaceholder} dir="auto" /></label>
     <label class="field"><span>What the speaker says <span class="soft">if you know it</span></span><input class="said" bind:value={expression} maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" /></label>
-    <p class="soft small" role="status">{added ? `${added} added. Add another, or close.` : ''}</p>
+    <p class="soft small" role="status">{added ? `${added} added.` : ''}</p>
   </form>
   {#snippet foot()}<button class="btn primary" form="word">Add</button>{/snippet}
 </Sheet>

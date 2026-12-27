@@ -7,7 +7,7 @@
 
 <main class="wrap">
   <h1 tabindex="-1">Where would you like to start?</h1>
-  <p class="lead">A lesson in {language.name}. Everything here can be changed later, and nothing has to be finished first.</p>
+  <p class="lead">Pick a starting point for {language.name}. You can edit any of these lessons.</p>
   <Start {language} />
 </main>
 

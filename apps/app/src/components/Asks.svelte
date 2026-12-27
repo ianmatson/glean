@@ -32,7 +32,7 @@
   const keep = ({ telling, line, mark }: Ask) => attempt(async () => {
     await ready();
     await library.keepWord(telling.id, line.id, mark.id, answers[mark.id]);
-    notice.show(`“${line.text.slice(mark.from, mark.to)}” is one of your words now, bookmarked.`);
+    notice.show(`“${line.text.slice(mark.from, mark.to)}” saved and bookmarked.`);
     delete answers[mark.id];
   });
 

@@ -124,9 +124,9 @@ export interface LevelInfo {
 }
 
 export const LEVELS: LevelInfo[] = [
-  { id: 'words', name: 'Words', one: 'Words', blurb: 'Things you can point to, and expressions you can’t.', ordered: false },
-  { id: 'routines', name: 'Routines', one: 'Routine', blurb: 'Something people do, step by step, told more than one way.', ordered: true },
-  { id: 'stories', name: 'Stories', one: 'Story', blurb: 'A long recording beside its transcript.', ordered: true },
+  { id: 'words', name: 'Words', one: 'Words', blurb: 'Match a photo or a phrase to a recording.', ordered: false },
+  { id: 'routines', name: 'Routines', one: 'Routine', blurb: 'Record the same steps a few different ways.', ordered: true },
+  { id: 'stories', name: 'Stories', one: 'Story', blurb: 'Transcribe a story and save words from it.', ordered: true },
 ];
 
 export const levelOf = (id: Level) => LEVELS.find((level) => level.id === id)!;

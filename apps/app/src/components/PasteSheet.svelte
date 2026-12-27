@@ -34,7 +34,7 @@
       <span>One on each line</span>
       <!-- svelte-ignore a11y_autofocus -->
       <textarea bind:value={text} rows="6" autofocus placeholder={steps ? 'Get everything ready\nHeat the water\nPour it' : 'Good morning\nWhere is the market?\nI’m on my way'}></textarea>
-      <small>Numbers and bullets are left out. Two columns work too, straight from a spreadsheet.</small>
+      <small>You can paste two columns from a spreadsheet. Glean skips list numbers and bullets.</small>
     </label>
     {#if entries.length}
       <div class="kind">

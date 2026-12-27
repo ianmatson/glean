@@ -18,7 +18,7 @@ test('a story is recorded, written down and asked about, and its words lead back
   await button(page, 'Pause').click();
   await expect(page.getByText(/^Paused/)).toBeVisible();
   await button(page, 'Carry on').click();
-  await expect(page.getByText(/^Listening/)).toBeVisible();
+  await expect(page.getByText(/^Recording…/)).toBeVisible();
   await page.waitForTimeout(600);
   await button(page, 'Stop and keep').click();
   await expect(page.getByLabel('Name of this recording')).toHaveValue('First telling');
@@ -41,7 +41,7 @@ test('a story is recorded, written down and asked about, and its words lead back
   await turnTo(page, 'To ask');
   await page.getByLabel('What wide river means').fill('Where the ferry goes');
   await button(page, 'Keep as a word').click();
-  await expect(page.getByText('“wide river” is one of your words now, bookmarked.')).toBeVisible();
+  await expect(page.getByText('“wide river” saved and bookmarked.')).toBeVisible();
   await turnTo(page, 'Words');
   await button(page, 'Open Where the ferry goes').click();
   const sheet = page.getByRole('dialog');

@@ -87,7 +87,7 @@ test('listening leaves room to say it back, then goes on by itself', async ({ pa
   await button(page, 'Shuffle').click(); // what's playing stays, and it's first of a new order
   await expect(page.getByText('sendok')).toBeVisible();
   for (let i = 0; i < 6; i++) await button(page, 'Next').click();
-  await expect(page.getByRole('heading', { name: 'That’s all 6' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '6 played' })).toBeVisible();
   await fitsWidth(page);
   await button(page, 'Go again').click();
   await expect(page.getByRole('img', { name: '1 of 6' })).toBeVisible();
@@ -134,7 +134,7 @@ test('review can be moved through, slowed down and written in while it plays', a
   // Back goes to the start of this one first.
   await button(page, 'Next').click();
   await button(page, 'Previous').click();
-  await expect(page.getByRole('heading', { name: /That’s all/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /reviewed|Review complete/ })).toHaveCount(0);
   await page.waitForTimeout(400); // a choice is kept a moment after it's made
   await page.reload();
   await button(page, 'Words').click();
@@ -167,9 +167,9 @@ test('a set too small for something says what it needs', async ({ page }) => {
   await page.getByLabel('Import').setInputFiles(tone(1));
   await expect(page.getByText('Imported')).toBeVisible();
   await page.goto(page.url().replace(/record.*/, 'compare'));
-  await expect(page.getByRole('heading', { name: 'Comparing needs two recordings' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'One recording so far' })).toBeVisible();
   await page.goto(page.url().replace(/compare.*/, 'quiz'));
-  await expect(page.getByRole('heading', { name: 'A quiz needs two that look different' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The choices look the same' })).toBeVisible();
   await page.getByRole('link', { name: 'Go back' }).click();
   await expect(page.getByLabel('Lesson name')).toBeVisible();
 });

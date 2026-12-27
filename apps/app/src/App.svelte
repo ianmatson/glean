@@ -96,14 +96,14 @@
 
 {#if account.place === 'broken'}
   <main class="wrap room">
-    <Blank title="Glean can’t open its library">This browser is blocking storage on this device. Private windows often do. Open Glean in a normal window, then reload.{#snippet actions()}<button class="btn primary" onclick={() => location.reload()}><RotateCw />Reload</button>{/snippet}</Blank>
+    <Blank title="Glean can’t open its library">Allow site storage and reload Glean. If you’re in a private window, try a regular one.{#snippet actions()}<button class="btn primary" onclick={() => location.reload()}><RotateCw />Reload</button>{/snippet}</Blank>
   </main>
 {:else if account.place === 'out'}
   <SignIn />
 {:else if account.place === 'asking'}
   <Earlier />
 {:else if account.place === 'joining'}
-  <main class="wrap room late"><Blank title="Bringing your lessons together">This only happens once.</Blank></main>
+  <main class="wrap room late"><Blank title="Bringing your lessons together">Keep Glean open while it adds your earlier lessons.</Blank></main>
 {:else if account.place === 'in'}
   <!-- One and the same settings before and after a first backup is restored, so what it says about that stays. -->
   {#if route.name === 'settings'}
@@ -111,7 +111,7 @@
   {:else if !language}
     <Welcome />
   {:else if wanted && !lesson}
-    <Top /><main class="wrap room"><h1 class="hidden" tabindex="-1">Lesson not found</h1><Blank title="That lesson isn’t on this device">It may have been deleted, or it lives on another device. A backup can bring it here.{#snippet actions()}<a class="btn primary" href="#/">Your lessons</a><a class="btn" href="#/settings">Restore a backup</a>{/snippet}</Blank></main>
+    <Top /><main class="wrap room"><h1 class="hidden" tabindex="-1">Lesson not found</h1><Blank title="That lesson isn’t on this device">If you made this lesson on another device, check that sync is on in both places. If you deleted it, try restoring a backup.{#snippet actions()}<a class="btn primary" href="#/">Your lessons</a><a class="btn" href="#/settings">Restore a backup</a>{/snippet}</Blank></main>
   {:else if route.name === 'activity'}
     {#key `${route.activity}/${route.lesson}`}<Activity activity={route.activity} {lesson} {language} />{/key}
   {:else if lesson}

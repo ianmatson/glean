@@ -35,7 +35,7 @@ test('a library moves to another device with its recordings, and only once', asy
   await button(other, 'Pause').click();
   await position(other).fill('0.4');
   await button(other, 'Play').click();
-  await expect(other.getByRole('heading', { name: 'That’s the one' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Review complete' })).toBeVisible();
   await context.close();
 });
 

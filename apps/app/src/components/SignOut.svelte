@@ -40,12 +40,12 @@
 
 <Sheet title="Sign out?" {onclose}>
   <div class="body">
-    <p>Your library stays on this device. Sign in {#if account.email}as <b>{account.email}</b>{:else}with the same email{/if} to open it again.</p>
-    {#if loose}<p class="aside" role="alert">A recording hasn’t been saved yet. Go to your lessons and keep it, or it will be lost.</p>{/if}
-    {#if offline}<p class="aside">You’re offline. You can sign out now, but signing in again needs a connection.</p>{/if}
+    <p>Signing out leaves a copy of your library on this device. Sign in {#if account.email}as <b>{account.email}</b>{:else}with the same email{/if} to open it again.</p>
+    {#if loose}<p class="aside" role="alert">Go back to your lessons and save the unfinished recording before signing out.</p>{/if}
+    {#if offline}<p class="aside">You’re offline. You’ll need a connection to sign back in.</p>{/if}
     {#if own}
       <div class="aside backup">
-        <p role="status">{#if saved}<b>Backup saved.</b> <span class="soft">Keep {saved} somewhere other than this device.</span>{:else}<b>{prefs.current.saved ? `Last backup ${day.format(prefs.current.saved)}` : 'Never backed up'}</b> <span class="soft">Your account doesn’t hold a copy of your lessons.</span>{/if}</p>
+        <p role="status">{#if saved}<b>Backup saved.</b> <span class="soft">Keep {saved} somewhere other than this device.</span>{:else}<b>{prefs.current.saved ? `Last backup ${day.format(prefs.current.saved)}` : 'Never backed up'}</b> <span class="soft">Any unsynced changes stay on this device.</span>{/if}</p>
         {#if !saved}<button class="btn small" disabled={saving} onclick={save}><Download />{saving ? 'Saving…' : 'Save a backup'}</button>{/if}
       </div>
     {/if}

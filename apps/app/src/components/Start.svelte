@@ -31,9 +31,9 @@
 
 <div class="own">
   <AddPictures class="way pictures" label="Your own pictures" before={async () => (made = await library.createLesson({ languageId: language.id, level: 'words' }))} onpicture={picture}>
-    <ImagePlus size={26} /><b>Your own pictures</b><span>Things you see every day. Two are enough to begin.</span>
+    <ImagePlus size={26} /><b>Your own pictures</b><span>Try two familiar objects.</span>
   </AddPictures>
-  <button class="way" onclick={() => (pasting = true)}><ClipboardList size={26} /><b>A list of words or phrases</b><span>Paste it from anywhere, one on each line.</span></button>
+  <button class="way" onclick={() => (pasting = true)}><ClipboardList size={26} /><b>A list of words or phrases</b><span>Paste one per line.</span></button>
 </div>
 
 {#each LEVELS as level, i (level.id)}

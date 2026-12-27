@@ -166,7 +166,7 @@
     const known = library.item(mark?.itemId);
     if (known) return void (editing = known.id);
     const id = await attempt(() => library.keepWord(telling!.id, lineId, markId));
-    if (id) notice.show(`“${library.item(id)?.expression}” is one of your words now, bookmarked.`);
+    if (id) notice.show(`“${library.item(id)?.expression}” saved and bookmarked.`);
   }
 
   async function copy() {
@@ -205,8 +205,8 @@
   {:else}
     {const open = $derived((!tellings.length && !parts.length) || details)}
     <div class={{ slim: !open }} bind:this={intro}>
-      {#if open}<div class="setting"><Setting {lesson} speaker label="What it’s about" placeholder="A place to start, or a question to ask" />{#if details}<button class="btn small" onclick={(event) => detail(false, event)}>Done</button>{/if}</div>
-      {:else}<button class="brief" onclick={(event) => detail(true, event)}><span dir="auto">{[lesson.speaker && `Told by ${lesson.speaker}.`, lesson.about].filter(Boolean).join(' ') || 'Add who told it, and what it’s about'}</span><Pencil size={16} /></button>{/if}
+      {#if open}<div class="setting"><Setting {lesson} speaker label="What it’s about" placeholder="What would you like to ask?" />{#if details}<button class="btn small" onclick={(event) => detail(false, event)}>Done</button>{/if}</div>
+      {:else}<button class="brief" onclick={(event) => detail(true, event)}><span dir="auto">{[lesson.speaker && `Told by ${lesson.speaker}.`, lesson.about].filter(Boolean).join(' ') || 'Add the speaker and topic'}</span><Pencil size={16} /></button>{/if}
     </div>
   {/if}
 
@@ -233,10 +233,10 @@
     <section class={['making', { on: recording }]} aria-labelledby="making">
       {#if recording}
         <h2 id="making" class="nums big" role="timer" aria-label="Recording, {clock(recorder.seconds)}">{clock(recorder.seconds)}</h2>
-        <p>{recorder.phase === 'paused' ? 'Paused. Carry on whenever you’re both ready.' : recorder.phase === 'saving' ? 'Saving…' : 'Listening. The screen stays on, and you can pause at any time.'}</p>
+        <p>{recorder.phase === 'paused' ? 'Paused' : recorder.phase === 'saving' ? 'Saving…' : 'Recording…'}</p>
       {:else}
         <h2 id="making">{tellings.length ? 'Add another recording' : 'Record the story'}</h2>
-        <p>Put this device between you, and press record.</p>
+        <p>Ask the speaker’s permission before you record.</p>
         {#if recorder.error}<p class="problem" role="alert">{recorder.error}</p>{/if}
       {/if}
     </section>
@@ -257,7 +257,7 @@
           <Transcript bind:this={transcript} {telling} {clip} onkeep={keep} />
         {/key}
         {#if (telling.lines?.length ?? 0) < 2}
-          <p class="soft small hint">Press Enter to start a new line. It takes its time from the recording, so you can tap that time to hear it again. <span class="keys">Esc plays and pauses while you write.</span></p>
+          <p class="soft small hint">Enter starts a new line. Tap a timestamp to replay it. <span class="keys">Esc plays or pauses.</span></p>
         {/if}
       </section>
 
@@ -265,14 +265,14 @@
         <section class="asking" aria-labelledby="asking">
           <h2 id="asking">To ask {#if asks.length}<span class="nums">{asks.length}</span>{/if}</h2>
           {#if asks.length}<Asks {asks} ready={async () => transcript?.save()} onshow={show} />
-          {:else}<p class="soft">Not sure of a word? Put the cursor on it and choose “Ask about”. It waits here until you’re together again.</p>{/if}
+          {:else}<p class="soft">Select a word in the transcript and choose “Ask about” to save it here.</p>{/if}
         </section>
         <section class="kept" aria-labelledby="kept">
           <h2 id="kept">Words from this story {#if words.length}<span class="nums">{words.length}</span>{/if}</h2>
           {#if words.length}
             <Activities {lesson} items={words} compact />
             <ul>{#each words as item, n (item.id)}<li><ItemCard {item} {n} onopen={() => { player.stop(); editing = item.id; }} /></li>{/each}</ul>
-          {:else}<p class="soft">Keep a word from the transcript and it’s ready to record, bookmark and practice, with a link back to where you heard it.</p>{/if}
+          {:else}<p class="soft">Words you save here link back to the original line.</p>{/if}
           <button class="btn small add" onclick={() => (writing = true)}><Type />Add a word</button>
         </section>
       </aside>

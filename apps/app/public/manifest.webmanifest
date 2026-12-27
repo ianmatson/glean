@@ -1,7 +1,7 @@
 {
   "name": "Glean",
   "short_name": "Glean",
-  "description": "Learn a language from the people who speak it.",
+  "description": "Record lessons with a speaker and practice offline.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

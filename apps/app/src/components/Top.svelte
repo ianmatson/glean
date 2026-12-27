@@ -2,6 +2,7 @@
   import { Plus, Settings2 } from '@lucide/svelte';
   import { router } from '../lib/route.svelte';
   import Glyph from './Glyph.svelte';
+  import SyncStatus from './SyncStatus.svelte';
   import Wordmark from './Wordmark.svelte';
 
   /** `bare` before there's a language to have lessons in. */
@@ -12,6 +13,7 @@
 <header class="wrap">
   <a class="mark" href="#/" aria-label="Glean, your lessons"><Wordmark width={92} /></a>
   {#if bare}<a class="btn small" href="#/">Back</a>{:else}
+  {#if at !== 'settings'}<SyncStatus />{/if}
   <nav class="tabs" aria-label="Main">
     <a href="#/" aria-current={at === 'home' ? 'page' : undefined}><Glyph name="table" size={22} /><span>Lessons</span></a>
     <a href="#/library" aria-current={at === 'library' ? 'page' : undefined}><Glyph name="review" size={22} /><span>Library</span></a>
@@ -40,7 +42,7 @@
 
   /* Within reach of a thumb. */
   @media (max-width: 699px) {
-    header { justify-content: space-between; padding-block: calc(12px + env(safe-area-inset-top)) 4px; }
+    header { gap: 8px; padding-block: calc(12px + env(safe-area-inset-top)) 4px; }
     nav { position: fixed; z-index: 6; inset: auto auto calc(max(14px, env(safe-area-inset-bottom))) 50%; translate: -50%; flex: none; gap: 4px; padding: 7px; border-radius: 35px; background: var(--raised); box-shadow: var(--lift); }
     nav a { flex-direction: column; justify-content: center; gap: 2px; width: 88px; height: 56px; padding: 0; border-radius: 28px; font-size: min(0.8125rem, 20px); line-height: 1.2; }
     nav a :global(svg) { display: block; }

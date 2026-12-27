@@ -3,6 +3,7 @@
   import Front from '../components/Front.svelte';
   import Photo from '../components/Photo.svelte';
   import Rescue from '../components/Rescue.svelte';
+  import SyncHere from '../components/SyncHere.svelte';
   import { library } from '../lib/library.svelte';
   import { attempt } from '../lib/notice.svelte';
   import { prefs } from '../lib/prefs.svelte';
@@ -24,15 +25,16 @@
 
 <Front>
   <h1 tabindex="-1"><label for="language">Which language are you learning?</label></h1>
-  <p class="lead">Its pictures, words, stories and voices go into one library. You can add other languages later.</p>
+  <p class="lead">You can add more languages later.</p>
   <form onsubmit={begin}>
-    <div class="entry"><input id="language" bind:this={field} bind:value={name} maxlength="100" autocomplete="off" placeholder="Any language, by any name" /><button class="btn primary">Begin<ArrowRight /></button></div>
+    <div class="entry"><input id="language" bind:this={field} bind:value={name} maxlength="100" autocomplete="off" placeholder="Language name" /><button class="btn primary">Begin<ArrowRight /></button></div>
   </form>
   <a class="sample" href="#/sample">
     <span class="stack" aria-hidden="true">{#each SAMPLE_PICTURES as { item, media }, i (item)}<span class="one" data-keep="item-{item}" style:--n={i}><Photo {media} alt="" /></span>{/each}</span>
     <span><b>Try a sample lesson</b><span class="soft small">Six everyday things in Indonesian</span></span>
   </a>
-  {#snippet foot()}<p>Lessons and recordings stay on this device.</p><a href="#/settings">Restore a backup</a>{/snippet}
+  <SyncHere />
+  {#snippet foot()}<a href="#/settings">Restore a backup</a>{/snippet}
 </Front>
 <div class="wrap rescue"><Rescue /></div>
 

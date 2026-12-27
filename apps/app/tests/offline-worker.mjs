@@ -141,7 +141,7 @@ test(which + ' restarts offline, records, exports and locks the local library at
   await button('Add an expression').click();
   await page.getByLabel('Your reminder').fill('When someone leaves');
   await page.getByLabel('Your reminder').press('Enter');
-  await expect(page.getByText('1 added. Add another, or close.')).toBeVisible();
+  await expect(page.getByText('1 added.')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('link', { name: /^Record/ }).click();
   await record();
@@ -186,7 +186,7 @@ test(which + ' restarts offline, records, exports and locks the local library at
   await expect(page.getByText('Kitchen')).toHaveCount(0);
   await page.getByLabel('Your email').fill('someone-else@example.org');
   await button('Continue').click();
-  await expect(page.getByRole('alert')).toHaveText('Glean couldn’t be reached. Check your connection, then try again.');
+  await expect(page.getByRole('alert')).toHaveText('Can’t reach Glean. Check your connection and try again.');
   pair.reconnect();
   assert.deepEqual(await server(), first, 'the cookie is still good, and still doesn’t open anything');
   await expect(page.getByLabel('Your email')).toBeVisible();

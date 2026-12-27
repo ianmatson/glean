@@ -72,14 +72,14 @@
       <Bookmark item={card} />
       <Menu aria-label="More">
         {#snippet trigger()}<Ellipsis />{/snippet}
-        {#snippet children(close)}<button role="menuitemcheckbox" aria-checked={prefs.current.quick} onclick={() => { prefs.set({ quick: !prefs.current.quick }); close(); }}><span>Go on after each one<small>Moves to the next when you stop</small></span></button>{/snippet}
+        {#snippet children(close)}<button role="menuitemcheckbox" aria-checked={prefs.current.quick} onclick={() => { prefs.set({ quick: !prefs.current.quick }); close(); }}><span>Advance automatically<small>Move on when you stop recording</small></span></button>{/snippet}
       </Menu>
     {/if}
   {/snippet}
 
   {#if over || !card}
     <Finish title={done === list.length ? (list.length === 1 ? 'Recorded' : `All ${list.length} recorded`) : `${done} of ${list.length} recorded`}>
-      {done === list.length ? 'You can listen to these whenever you like, with or without a connection.' : 'The rest will be here when you’re next together.'}
+      {done === list.length ? 'You can listen offline.' : 'You can record the rest later.'}
       {#snippet actions()}
         {#if done < list.length}<button class="btn" onclick={() => { over = false; at = list.findIndex((_, index) => !has(index)); }}>Record the rest</button>{/if}
         {#if done && pool.lesson}<a class="btn" href={lessonPath(pool.lesson.id, 'check', { pass })}>Check what you wrote</a>{/if}
@@ -91,7 +91,7 @@
       {#key card.id}
         {#if library.pictureOf(card)}<h2 dir="auto">{library.cueOf(card) || 'No reminder yet'}</h2>{/if}
         {#if card.note}<p class="soft" dir="auto">{card.note}</p>{/if}
-        <Write said large bind:element value={item?.expression ?? ''} label="What they say" hint="if you want to write it" placeholder="As you hear it" onsave={write(card.id)} />
+        <Write said large bind:element value={item?.expression ?? ''} label="What they say" hint="optional" placeholder="As you hear it" onsave={write(card.id)} />
         {#if item}<Takes {item} on="raised" />{/if}
         {#if recorder.error}<p class="problem" role="alert">{recorder.error}</p>{/if}
       {/key}

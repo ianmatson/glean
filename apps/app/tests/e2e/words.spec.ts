@@ -107,7 +107,7 @@ test('an own lesson keeps its pictures, every take and whatever was being record
   await position(page).fill('0.6');
   await expect(position(page)).toHaveValue('0.6');
   await button(page, 'Play').click();
-  await expect(page.getByRole('heading', { name: 'That’s all 2' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 reviewed' })).toBeVisible();
 });
 
 test('a pasted list becomes a lesson, with its columns the right way round', async ({ page }) => {

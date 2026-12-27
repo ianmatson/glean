@@ -4,6 +4,7 @@
   import SignOut from '../components/SignOut.svelte';
   import Stepper from '../components/Stepper.svelte';
   import Switch from '../components/Switch.svelte';
+  import Sync from '../components/Sync.svelte';
   import { account } from '../lib/account.svelte';
   import { restoreBackup } from '../lib/backup';
   import { describe, many } from '../lib/before';
@@ -63,8 +64,13 @@
 <main class="wrap">
   <h1 tabindex="-1">Settings</h1>
 
+  <section aria-labelledby="sync">
+    <div class="about"><h2 id="sync">Sync</h2><p>Sign in with the same email and turn on sync on each device.</p></div>
+    <div class="card"><Sync /></div>
+  </section>
+
   <section aria-labelledby="backup">
-    <div class="about"><h2 id="backup">Backup</h2><p>Your lessons live on this device and nowhere else, not even in your account. A backup is one file with everything in it: words, pictures and recordings.</p></div>
+    <div class="about"><h2 id="backup">Backup</h2><p>Save your lessons, photos and recordings in one file. If you delete a lesson, sync deletes it on your other devices too.</p></div>
     <div class="card">
       <p class="line"><b>{own ? `${own} ${own === 1 ? 'lesson' : 'lessons'}, ${library.items.length.toLocaleString()} items` : started ? `${many(started, 'language')}, no lessons yet` : 'Nothing of your own yet'}</b><span class="soft">{prefs.current.saved ? `Last saved ${day.format(prefs.current.saved)}` : 'Never backed up'}</span></p>
       <div class="row">
@@ -72,7 +78,7 @@
         <label class="btn on-raised" aria-busy={busy === 'restoring'}><Upload />{busy === 'restoring' ? 'Restoring…' : 'Restore from a file'}<input type="file" class="hidden" accept=".glean,application/zip" disabled={!!busy} onchange={(event) => restore(event.currentTarget)} /></label>
       </div>
       <p class="result" role="status">{result}</p>
-      <p class="soft small">Restoring adds what’s missing and keeps newer changes. It never replaces a picture or a recording. The file isn’t encrypted, and anyone who has it can listen, so share it with care.</p>
+      <p class="soft small">Restoring adds missing items and keeps newer edits without replacing photos or recordings. Backups aren’t encrypted. Anyone with the file can open it.</p>
     </div>
   </section>
 
@@ -84,22 +90,22 @@
         <div class="card">
           <p class="line"><b>{what}</b><span class="soft">Last changed on {when}</span></p>
           <div class="row"><button class="btn on-raised" onclick={() => attempt(() => account.take())}>Add to my account</button></div>
-          <p class="soft small">It joins what you already have here. Only one account can have it.</p>
+          <p class="soft small">Only one account can claim this work. Adding it turns off sync on this device. Turn sync back on when you’re ready to upload it.</p>
         </div>
       </section>
     {/if}
   {/await}
 
   <section aria-labelledby="practice">
-    <div class="about"><h2 id="practice">Practice</h2><p>Each activity also has these within reach.</p></div>
+    <div class="about"><h2 id="practice">Practice</h2></div>
     <div class="card list">
       <div class="set"><span>Speed</span><Pick class="btn small on-raised" label="Speed" value={prefs.current.rate} options={RATES.map((rate) => ({ value: rate, label: rate === 1 ? 'Normal speed' : `${rate}×` }))} onchange={(rate) => prefs.set({ rate })} /></div>
       <Stepper label="Pause to say it back" value={prefs.current.gap} min={0} max={15} show={(value) => (value ? `${value} s` : 'None')} onchange={(gap) => prefs.set({ gap })} />
-      <Stepper label="Times to play each one" value={prefs.current.repeats} min={1} max={5} onchange={(repeats) => prefs.set({ repeats })} />
+      <Stepper label="Plays per recording" value={prefs.current.repeats} min={1} max={5} onchange={(repeats) => prefs.set({ repeats })} />
       <Stepper label="Choices in a quiz" value={prefs.current.choices} min={2} max={6} onchange={(choices) => prefs.set({ choices })} />
       <Switch label="Show what’s written while listening" checked={prefs.current.words} onchange={(words) => prefs.set({ words })} />
-      <Switch label="Go on by itself in Review" checked={prefs.current.onward} onchange={(onward) => prefs.set({ onward })} />
-      <Switch label="Go on after each recording" checked={prefs.current.quick} onchange={(quick) => prefs.set({ quick })} />
+      <Switch label="Autoplay in Review" checked={prefs.current.onward} onchange={(onward) => prefs.set({ onward })} />
+      <Switch label="Advance after recording" checked={prefs.current.quick} onchange={(quick) => prefs.set({ quick })} />
     </div>
   </section>
 
@@ -108,17 +114,17 @@
     <div class="card">
       <p class="line" role="status" aria-label="Offline">
         <b>{offline.status === 'ready' ? 'Ready to use offline' : offline.status === 'saving' ? 'Saving for offline use…' : offline.status === 'failed' ? 'Not saved for offline use' : 'Offline use isn’t available here'}</b>
-        <span class="soft">{offline.status === 'ready' ? 'Glean opens and works without a connection.' : offline.status === 'saving' ? 'Stay connected for a moment.' : offline.status === 'failed' ? 'Connect, then reload to try again.' : 'Your lessons are still kept in this browser.'}</span>
+        <span class="soft">{offline.status === 'ready' ? 'You can record and practice offline.' : offline.status === 'saving' ? 'Stay connected for a moment.' : offline.status === 'failed' ? 'Connect, then reload to try again.' : 'Your lessons are saved in this browser.'}</span>
       </p>
       {#if offline.status === 'failed'}<div class="row"><button class="btn small on-raised" onclick={() => location.reload()}>Reload</button></div>{/if}
-      <p class="line"><b>{used ? `${used[0]!.toUpperCase()}${used.slice(1)} used` : 'Storage'}</b><span class="soft">{offline.kept ? 'Protected from being cleared when space runs low.' : 'This browser may clear it if space runs very low, so keep a backup.'}</span></p>
-      {#if offline.kept === false}<div class="row"><button class="btn small on-raised" onclick={() => offline.keep()}>Ask to protect it</button></div>{/if}
+      <p class="line"><b>{used ? `${used[0]!.toUpperCase()}${used.slice(1)} used` : 'Storage'}</b><span class="soft">{offline.kept ? 'Your browser will keep your lessons if space runs low.' : 'Your browser may clear lessons if space runs low. Keep a backup.'}</span></p>
+      {#if offline.kept === false}<div class="row"><button class="btn small on-raised" onclick={() => offline.keep()}>Protect local storage</button></div>{/if}
     </div>
   </section>
 
   {#if library.languages.length}
     <section aria-labelledby="languages">
-      <div class="about"><h2 id="languages">Languages</h2><p>Each one has a library of its own.</p></div>
+      <div class="about"><h2 id="languages">Languages</h2><p>Deleting a language also deletes its lessons.</p></div>
       <ul class="card list">
         {#each languagesInOrder() as language (language.id)}
           {const lessons = $derived(library.lessonsOf(language.id).length)}
@@ -133,7 +139,7 @@
   {/if}
 
   <section aria-labelledby="sample">
-    <div class="about"><h2 id="sample">Sample lessons</h2><p>Real Indonesian words to try everything with. They never mix with your own.</p></div>
+    <div class="about"><h2 id="sample">Sample lessons</h2><p>Try Glean with two lessons in Indonesian.</p></div>
     <div class="card">
       <div class="row">
         <a class="btn on-raised" href="#/sample">Open the sample</a>
@@ -145,11 +151,11 @@
   </section>
 
   <section aria-labelledby="account">
-    <div class="about"><h2 id="account">Account</h2><p>Your email signs you in. That’s all it’s for.</p></div>
+    <div class="about"><h2 id="account">Account</h2></div>
     <div class="card">
-      <p class="line"><b class="email">{account.email || 'You’re signed in'}</b><span class="soft">{account.email ? 'Signed in on this device' : 'Your email shows here once you’re connected.'}</span></p>
+      <p class="line"><b class="email">{account.email || 'You’re signed in'}</b><span class="soft">{account.email ? 'Signed in on this device' : 'Connect to see your email.'}</span></p>
       <div class="row"><button class="btn on-raised" onclick={() => (leaving = true)}>Sign out</button></div>
-      <p class="soft small">Signing out hides your library from whoever uses this browser next. It doesn’t encrypt it.</p>
+      <p class="soft small">Signing out hides your library. Files on this device aren’t encrypted by Glean.</p>
     </div>
   </section>
 </main>

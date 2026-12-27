@@ -106,8 +106,8 @@
 
 <!-- Listening here, a quick movement can't leave the picture behind. -->
 <svelte:window onpointermove={drag} onpointerup={release} onpointercancel={release} />
-<p class="soft fine">Drag into the order you want, or use the arrow keys.</p>
-<p class="soft coarse">Hold one for a moment, then drag it where you want it.</p>
+<p class="soft fine">Drag to reorder or use the arrow keys.</p>
+<p class="soft coarse">Press and hold, then drag to reorder.</p>
 <ol bind:this={grid} {@attach steady}>
   {#each items as item, index (item.id)}
     <li animate:flip={{ duration: held === item.id || prefersReducedMotion.current ? 0 : 320, easing: cubicOut }}>
