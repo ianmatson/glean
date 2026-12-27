@@ -72,6 +72,8 @@ async function resize(page: Page, width: number, height: number) {
 }
 
 test.beforeEach(async ({ page }) => {
+  // A review goes on to its next picture by itself once it has played one, so nothing gets to play.
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => new Promise(() => {}); });
   await page.goto('/#/sample');
   await expect(page.getByLabel('Lesson name')).toBeVisible();
 });
