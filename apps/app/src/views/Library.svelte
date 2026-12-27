@@ -143,7 +143,7 @@
 {#if editing}<ItemSheet bind:id={editing} among={items} onclose={() => (editing = null)} />{/if}
 
 <style>
-  main { flex: 1; display: flex; flex-direction: column; gap: 20px; padding-block: clamp(20px, 4vh, 40px) 130px; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 20px; padding-block: clamp(20px, var(--short) * 0.04, 40px) 130px; }
   .title { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .tools { display: grid; gap: 12px; }
   .search { position: relative; display: block; }

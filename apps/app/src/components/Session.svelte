@@ -2,6 +2,7 @@
   import { X } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import { router } from '../lib/route.svelte';
+  import { refit } from '../lib/steady';
   import Dock from './Dock.svelte';
 
   /** The room every activity happens in: a quiet bar, a stage and a dock. */
@@ -10,6 +11,7 @@
     /** What single keys do, when nobody is typing. */
     keys?: Record<string, (() => void) | undefined>;
   } = $props();
+  refit();
 
   function press(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
@@ -33,7 +35,7 @@
   </header>
   <main>
     <h1 class="hidden" tabindex="-1">{title}</h1>
-    {@render children()}
+    <div class="still">{@render children()}</div>
   </main>
   {#if dock}<Dock {above}>{@render dock()}</Dock>{/if}
 </div>
@@ -44,6 +46,10 @@
   .middle { text-align: center; }
   .title { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .options { display: flex; justify-content: flex-end; }
-  main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-inline: var(--gutter); }
-  @media (min-width: 900px) and (min-height: 700px) { header { padding-top: max(16px, env(safe-area-inset-top)); } }
+  main { position: relative; flex: 1; min-height: 0; }
+  /* The dock follows the bottom of the window as a phone browser's bars come and go. The stage doesn't, so its pictures hold still. */
+  .still { display: flex; flex-direction: column; height: calc(100% + var(--short) - 100dvh); padding-inline: var(--gutter); }
+  /* If the window gets shorter than the stage, the rest is a scroll away. A focus ring still shows along the bottom. */
+  @media (hover: none) { main { margin-bottom: -6px; padding-bottom: 6px; overflow-y: auto; } }
+  @media (min-width: 900px) { header { padding-top: max(10px + clamp(0px, var(--short) - 700px, 6px), env(safe-area-inset-top)); } }
 </style>

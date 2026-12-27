@@ -310,9 +310,9 @@
   .slim { margin-top: -14px; }
   .brief { display: flex; align-items: center; gap: 10px; max-width: calc(100% + 24px); min-height: 44px; margin-inline: -12px; padding: 6px 12px; border-radius: 14px; color: var(--ink-2); text-align: left; }
   .brief span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .making { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 34dvh; padding: 24px 12px; text-align: center; }
+  .making { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: calc(var(--short) * 0.34); padding: 24px 12px; text-align: center; }
   .making h2 { font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem); letter-spacing: -0.03em; }
-  .making.on { min-height: 46dvh; }
+  .making.on { min-height: calc(var(--short) * 0.46); }
   .making .big { font-size: clamp(4rem, 2.6rem + 7vw, 7.5rem); line-height: 1; letter-spacing: -0.05em; }
   .making p { max-width: 46ch; color: var(--ink-2); text-wrap: balance; }
   .making .problem, .parts .problem { color: var(--ink); font-weight: 550; }
@@ -324,7 +324,7 @@
   .what { flex: 1; display: grid; gap: 1px; line-height: 1.35; }
   .what .said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 1.125rem; font-weight: 400; }
   .parts li > :global(.hear) { background: var(--paper); }
-  .scene { height: clamp(160px, 28vh, 280px); border-radius: 20px; overflow: hidden; background: var(--sunken); }
+  .scene { height: clamp(160px, var(--short) * 0.28, 280px); border-radius: 20px; overflow: hidden; background: var(--sunken); }
   .tellings { display: flex; gap: 8px; margin-inline: calc(-1 * var(--gutter)); padding: 3px var(--gutter); overflow-x: auto; scrollbar-width: none; }
   .tellings > :global(*) { flex: none; }
   .picked { background: var(--ink); color: var(--paper); }

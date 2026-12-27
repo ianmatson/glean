@@ -63,7 +63,7 @@
 </label>
 
 <style>
-  textarea { min-height: 52px; field-sizing: content; max-height: 40vh; resize: none; }
+  textarea { min-height: 52px; field-sizing: content; max-height: calc(var(--short) * 0.4); resize: none; }
   .hint { font-weight: 400; color: var(--ink-2); }
   .voiced textarea { font-size: 1.375rem; line-height: 1.35; padding-block: 10px; }
   .bare { position: relative; }

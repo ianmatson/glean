@@ -12,6 +12,6 @@
 </main>
 
 <style>
-  main { padding-block: clamp(20px, 4vh, 44px) 120px; }
+  main { padding-block: clamp(20px, var(--short) * 0.04, 44px) 120px; }
   .lead { max-width: 52ch; margin: 10px 0 28px; color: var(--ink-2); }
 </style>

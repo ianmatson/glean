@@ -42,7 +42,7 @@
 </header>
 
 <style>
-  .bar { display: flex; justify-content: space-between; margin-bottom: clamp(16px, 3vh, 32px); }
+  .bar { display: flex; justify-content: space-between; margin-bottom: clamp(16px, var(--short) * 0.03, 32px); }
   .title { width: calc(100% + 28px); min-height: 0; margin: -6px -14px; padding: 6px 14px 10px; background: transparent; box-shadow: none; font-size: clamp(2.25rem, 1.5rem + 3.2vw, 3.75rem); font-weight: 600; line-height: 1.02; letter-spacing: -0.042em; resize: none; field-sizing: content; overflow: hidden; text-wrap: balance; }
   .title:focus-visible { background: var(--raised); }
   header > p { margin-top: 4px; font-size: 1.125rem; }

@@ -63,7 +63,7 @@
 </main>
 
 <style>
-  main { display: grid; gap: 28px; align-content: start; padding-block: clamp(20px, 4vh, 40px) 80px; }
+  main { display: grid; gap: 28px; align-content: start; padding-block: clamp(20px, var(--short) * 0.04, 40px) 80px; }
   h1 { font-size: clamp(2.5rem, 1.6rem + 4.2vw, 4.5rem); line-height: 1; letter-spacing: -0.044em; }
   .lead { display: grid; grid-template-columns: minmax(0, 1fr) clamp(248px, 25%, 296px); gap: 20px; }
   .marked { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding: 26px; border-radius: 28px; background: var(--gold); }

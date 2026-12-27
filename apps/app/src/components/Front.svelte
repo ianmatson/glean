@@ -60,7 +60,7 @@
   @media (max-width: 820px) {
     main { grid-template: auto auto 1fr auto / minmax(0, 1fr); }
     .art { display: none; }
-    .words { grid-area: auto; align-content: start; padding-block: clamp(36px, 9vh, 120px) 28px; }
+    .words { grid-area: auto; align-content: start; padding-block: clamp(36px, var(--short) * 0.09, 120px) 28px; }
   }
   @media (max-width: 480px) {
     .words { gap: 16px; }

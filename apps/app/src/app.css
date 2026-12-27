@@ -37,6 +37,8 @@
   --notch: max(env(safe-area-inset-left), env(safe-area-inset-right));
   --gutter: max(20px, var(--notch));
   --round: 16px;
+  /* The window's height, without the changes a phone browser's bars make to it. See lib/steady.ts. */
+  --short: 100svh;
 
   font: 400 1.0625rem/1.5 var(--ui);
   color: var(--ink);

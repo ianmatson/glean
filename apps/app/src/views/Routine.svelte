@@ -101,7 +101,7 @@
 {#if sheet === 'word'}<WordSheet title="Add a step" cueLabel="What happens" cuePlaceholder="Pouring the water" onadd={(entry) => library.addItem(lesson.id, entry)} onclose={() => (sheet = '')} />{/if}
 
 <style>
-  main { display: grid; gap: clamp(24px, 4vh, 40px); align-content: start; padding-block: calc(18px + env(safe-area-inset-top)) 80px; }
+  main { display: grid; gap: clamp(24px, var(--short) * 0.04, 40px); align-content: start; padding-block: calc(18px + env(safe-area-inset-top)) 80px; }
   .ways { display: grid; gap: 14px; }
   .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 8px; }
   .head h2 { font-size: 1.5rem; letter-spacing: -0.026em; }

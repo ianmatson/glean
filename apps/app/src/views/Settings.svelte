@@ -163,7 +163,7 @@
 {#if leaving}<SignOut onclose={() => (leaving = false)} />{/if}
 
 <style>
-  main { display: grid; gap: 44px; padding-block: clamp(20px, 4vh, 40px) 120px; }
+  main { display: grid; gap: 44px; padding-block: clamp(20px, var(--short) * 0.04, 40px) 120px; }
   h1 { margin-bottom: -8px; }
   section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 16px clamp(24px, 5vw, 72px); align-items: start; }
   .about { display: grid; gap: 6px; padding-top: 4px; }
