@@ -55,6 +55,26 @@ function state() {
     .bind(account).first()
 }
 
+// Exercise the rejection in-process. Over HTTP an early 413 can close
+// the socket while the sender is still writing the oversized request.
+test('rejects oversized uploads with or without a declared size before reserving storage', async () => {
+  const data = Buffer.alloc(4 * 1024 * 1024 + 1)
+  for (const declared of [true, false]) {
+    const result = await api.fetch(new Request(origin + '/api/sync/' + block, {
+      method: 'PUT',
+      headers: {
+        Origin: origin, Cookie: '__Host-glean-session=' + token, 'X-Glean-Account': account,
+        'X-Glean-Device': device, 'Content-Type': 'application/octet-stream',
+        ...(declared && { 'Content-Length': String(data.byteLength) }),
+      },
+      body: data,
+    }), env)
+    assert.equal(result.status, 413)
+    assert.deepEqual(await result.json(), { error: 'too_large' })
+    assert.equal(await state(), null)
+  }
+})
+
 test('rejects malformed commits and throttles before attempting storage', async () => {
   const failure = await call(block, fixture, { SYNC_LIMIT: { async limit() { return { success: false } } } })
   assert.equal(failure.status, 429)

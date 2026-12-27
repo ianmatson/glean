@@ -61,7 +61,6 @@ test('compiled Worker synchronizes private blocks and resolves simultaneous writ
   await call(first, 'blocks/bad', bytes, 400)
   await call(first, 'blocks/' + metadata, Buffer.from('altered'), 400)
   await call(first, 'blocks/' + metadata, Buffer.alloc(0), 413)
-  await call(first, 'blocks/' + metadata, Buffer.alloc(clip.length + 1), 413)
   await call(first, 'commit', save(), 409)
   await call(first, 'blocks/' + metadata, bytes, 204)
   await call(first, 'commit', save(), 409)
