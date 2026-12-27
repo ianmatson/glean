@@ -7,7 +7,7 @@ Glean helps a learner prepare material, work with a speaker and practice private
 | Hostname | Build input | Responsibility |
 | --- | --- | --- |
 | `glean.ianm.app` | `apps/marketing/dist` | Public site with a link to the learning app |
-| `app.glean.ianm.app` | `apps/app/dist` and the compiled `apps/api/dist/index.js` | Email sign-in, account-scoped library sync, offline lessons and review and the same-origin API under `/api` |
+| `app.glean.ianm.app` | `apps/app/dist` and the compiled `apps/api/dist/index.js` | Email sign-in, account-scoped library sync, offline lessons, review and the same-origin API under `/api` |
 
 Each [Workers Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#certificates) has its own build and exact hostname. The nested app hostname receives its own certificate when connected. The marketing site has no API or lesson data bindings. An API request goes to Hono before any app navigation fallback.
 

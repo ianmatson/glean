@@ -23,7 +23,7 @@ test(which + ' syncs an existing library across two independent profiles, then c
   const problems = [];
   const writes = [];
   async function open() {
-    const context = await browser.newContext({ baseURL: url.origin, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const context = await browser.newContext({ baseURL: url.origin, reducedMotion: 'reduce', serviceWorkers: 'allow' });
     // Same authenticated account, no shared IndexedDB, service worker, or local storage.
     await context.addCookies([{ name: 'glean-session', value: session, url: url.origin, httpOnly: true, sameSite: 'Strict' }]);
     const page = await context.newPage();
@@ -36,6 +36,7 @@ test(which + ' syncs an existing library across two independent profiles, then c
       if (response.url().includes('/api/sync/') && !response.ok()) problems.push(response.status() + ' on ' + response.request().method());
     });
     await page.goto('/#/settings');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await expect(button(page, 'Turn on sync')).toBeVisible();
     return page;
   }
@@ -46,11 +47,15 @@ test(which + ' syncs an existing library across two independent profiles, then c
   }
   const phone = await open();
   const laptop = await open();
-  // Synthetic legacy rows include a multiblock take and a separate unfinished
-  // draft. Verify both the original bytes and the absence of the draft below.
+  // Synthetic legacy rows include a picture, a multi-block take and a draft.
+  // Only the finished files should be available on the other device.
   const digest = await phone.evaluate(async id => {
     const data = new Uint8Array(4 * 1024 * 1024 + 123).fill(17);
     data.set([18, 29, 105], data.length - 3);
+    const canvas = document.createElement('canvas');
+    canvas.width = 247;
+    canvas.height = 213;
+    const image = await (await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))).arrayBuffer();
     const stamp = { createdAt: 1, updatedAt: 1 };
     const db = await new Promise(resolve => {
       const req = indexedDB.open('glean-' + id);
@@ -60,9 +65,10 @@ test(which + ' syncs an existing library across two independent profiles, then c
     tx.objectStore('languages').put({ ...stamp, id: 'lang', name: 'Test', sample: false });
     tx.objectStore('lessons').put({ ...stamp, id: 'lesson', languageId: 'lang', title: 'Field trip', table: ['cup'], level: 'words', sample: false });
     tx.objectStore('items').put({ ...stamp, id: 'cup', order: 0, lessonId: 'lesson', cue: 'Cup', expression: 'A', checked: { text: 'A', at: 1 },
-      note: '', image: null, flagged: false, mainClipId: 'clip', right: 2, missed: 1 });
+      note: '', image: { kind: 'blob', id: 'image' }, flagged: false, mainClipId: 'clip', right: 2, missed: 1 });
     tx.objectStore('clips').put({ ...stamp, id: 'clip', itemId: 'cup', media: { kind: 'blob', id: 'audio' }, source: 'recorded', seconds: 4 });
     tx.objectStore('blobs').put({ id: 'audio', data: data.buffer, type: 'audio/mp4' });
+    tx.objectStore('blobs').put({ id: 'image', data: image, type: 'image/png' });
     tx.objectStore('blobs').put({ id: 'draft-private-0', data: new ArrayBuffer(20), type: 'audio/mp4' });
     await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = reject; });
     db.close();
@@ -85,9 +91,14 @@ test(which + ' syncs an existing library across two independent profiles, then c
     });
     const [items, blobs] = await Promise.all([all('items'), all('blobs')]);
     db.close();
-    return { items, ids: blobs.map(b => b.id), hash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', blobs[0].data))) };
+    const photo = await createImageBitmap(new Blob([blobs[1].data], { type: blobs[1].type }));
+    const dimensions = [photo.width, photo.height];
+    photo.close();
+    return { items, dimensions, ids: blobs.map(b => b.id), hash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', blobs[0].data))) };
   }, account.id);
-  assert.deepEqual(result.ids, ['audio']);
+  assert.deepEqual(result.ids, ['audio', 'image']);
+  assert.deepEqual(result.dimensions, [247, 213]);
+  assert.equal(result.items[0].image.id, 'image');
   assert.deepEqual(result.hash, digest);
   assert.equal(result.items[0].right, 2);
   assert.equal(result.items[0].checked.text, 'A');
@@ -107,7 +118,7 @@ test(which + ' syncs an existing library across two independent profiles, then c
   await synced(phone);
   await phone.goto('/#/lesson/lesson');
   await expect(phone.getByLabel('Lesson name')).toHaveValue('Edited offline');
-  assert.equal(writes.length, 4, 'two blocks of audio plus two revisions, no transfer of unchanged audio');
+  assert.equal(writes.length, 5, 'two audio blocks, one photo and two revisions, no transfer of unchanged media');
 
   // Sync paused on one device, concurrent edits to the same title.
   await button(laptop, 'Pause').click();
@@ -152,7 +163,16 @@ test(which + ' syncs an existing library across two independent profiles, then c
         complete: clips.every(c => blobs.some(b => b.id === c.media.id && b.data.byteLength === 4 * 1024 * 1024 + 123)) };
     }, account.id);
     assert.deepEqual(restored, { names: ['From laptop', 'From phone (conflict copy)'], keys: 2, complete: true });
+    const privateEntries = await page.evaluate(async () => {
+      let count = 0;
+      for (const name of await caches.keys()) {
+        const keys = await (await caches.open(name)).keys();
+        count += keys.filter(req => new URL(req.url).pathname.startsWith('/api/')).length;
+      }
+      return count;
+    });
+    assert.equal(privateEntries, 0, 'no account data in the shared offline cache');
   }
-  assert.equal(writes.length, 6, 'conflict copy references existing cloud media');
+  assert.equal(writes.length, 7, 'conflict copy references existing cloud media');
   assert.deepEqual(problems, []);
 });
