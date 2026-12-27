@@ -48,6 +48,14 @@ Production smoke checks require a signed-out sync request to return 401 with no 
 
 Keep D1 and R2 together during recovery. A D1 restore alone cannot restore deleted R2 objects. Reverting a Worker leaves existing media in place. Do not delete an account by hand. The database cascades its references, which would strand the private R2 objects. Any future erasure workflow must prevent new writes, remove the account’s objects before discarding their keys and account for disconnected devices.
 
+### Estimating pilot costs
+
+Start with the account’s existing usage. One 5 GiB library occupies about 5.37 decimal GB. Syncing it to another browser creates a second local copy and reads the existing objects. Allow for retired files and interrupted transfers as well. Check the current [R2 Standard allowance and rates](https://developers.cloudflare.com/r2/pricing/) before increasing the limit.
+
+An idle, visible tab with sync enabled checks the revision about once a minute. Two tabs open eight hours a day for 30 days make roughly 28,800 checks. Each hits the [Worker](https://developers.cloudflare.com/workers/platform/pricing/) and [D1](https://developers.cloudflare.com/d1/platform/pricing/). An unchanged revision needs no R2 download. Reopening the tab, reconnecting, editing and pressing **Sync now** can trigger extra checks.
+
+Watch request counts as well as bytes. A first upload of 3,000 distinct short recordings takes 3,000 R2 writes for the audio, plus the compressed library metadata. A title edit can reuse every audio block. In a large library, frequent edits still send the full metadata file and ask D1 to check the list of blocks. Track those costs separately from file storage.
+
 ## Sample recordings
 
 The [audio manifest](../infra/sample-audio.json) lists the SHA-256 digests of the credited public WAV files. The homepage and the app share the table recordings. The animal recordings remain in the app so older backups can find them. The Worker checks verify both builds against this manifest and reject missing credits, unexpected audio, and backup files.
