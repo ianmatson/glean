@@ -33,7 +33,7 @@ export function nextFor(lesson: Lesson): Next {
     : { label: 'Record', why: `${count(items, lesson.level === 'words' ? 'word' : 'step')} ready for your speaker`, href: lessonPath(lesson.id, 'record') };
   if (recorded < items) return { label: 'Record the rest', why: `${recorded} of ${items} recorded`, href: lessonPath(lesson.id, 'record') };
   return lesson.level === 'words' && recorded > 1
-    ? { label: 'Practice', why: `${count(recorded, 'word')} recorded`, href: lessonPath(lesson.id, 'quiz') }
+    ? { label: 'Quiz', why: `${count(recorded, 'word')} recorded`, href: lessonPath(lesson.id, 'quiz') }
     : { label: 'Review', why: `${count(recorded, lesson.level === 'words' ? 'word' : 'step')} recorded`, href: lessonPath(lesson.id, 'review', { pass: lesson.passes?.length ? 'all' : undefined }) };
 }
 

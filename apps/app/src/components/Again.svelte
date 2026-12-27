@@ -63,7 +63,7 @@
   @media (max-width: 699px) {
     section { grid-template-columns: minmax(0, 1fr); min-height: 0; }
     /* Short enough for the way in to show above the tabs. */
-    .look { height: clamp(170px, var(--short) - 452px, 75vw); min-height: 0; }
+    .look { height: clamp(170px, var(--short) - 452px - var(--over, 0px), 75vw); min-height: 0; }
     .listen { inset: auto 20px 14px 14px; }
     .seam { margin: 0 0 -52px; }
     .on { padding: 20px 22px 22px; gap: 4px; }

@@ -5,6 +5,7 @@
   import Glyph from '../components/Glyph.svelte';
   import Languages from '../components/Languages.svelte';
   import LessonCard from '../components/LessonCard.svelte';
+  import Recall from '../components/Recall.svelte';
   import Rescue from '../components/Rescue.svelte';
   import Start from '../components/Start.svelte';
   import SyncCopies from '../components/SyncCopies.svelte';
@@ -28,6 +29,7 @@
   <Rescue />
   <SyncCopies />
   {#if last}
+    <Recall {language} />
     <div class="lead">
       {#key last.id}<Again lesson={last} />{/key}
       <section class={['marked', { none: !flagged.length }]} aria-labelledby="marked">
@@ -94,6 +96,8 @@
   }
   @media (max-width: 699px) {
     main { gap: 18px; padding-bottom: 120px; }
+    /* The picture gives way to what's above it, so the way in still shows. */
+    main:has(> :global(a.recall)) .lead { --over: 106px; }
     .marked { padding: 22px; }
     .marked:not(.none) { flex-direction: column; align-items: stretch; gap: 18px; }
     .go { justify-content: space-around; }

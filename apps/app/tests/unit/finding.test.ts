@@ -121,7 +121,7 @@ describe('what comes next', () => {
     expect(next(lesson)).toMatchObject({ label: 'Record the rest', why: '1 of 2 recorded', href: `#/lesson/${lesson}/record` });
     expect(about(lesson)).toBe('2 words, 1 recorded');
     await say(pot);
-    expect(next(lesson)).toMatchObject({ label: 'Practice', href: `#/lesson/${lesson}/quiz` });
+    expect(next(lesson)).toMatchObject({ label: 'Quiz', href: `#/lesson/${lesson}/quiz` });
     expect(about(lesson)).toBe('2 words, all recorded');
   });
 

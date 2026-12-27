@@ -17,6 +17,7 @@
   import { clock } from '../lib/files';
   import { library } from '../lib/library.svelte';
   import { filters, find, SHOWS, type Show } from '../lib/pool';
+  import { plan } from '../lib/practice';
   import { lessonPath, libraryPath, router } from '../lib/route.svelte';
   import { fold } from '../lib/search';
   import { isChecked, LEVELS, type Language } from '../lib/types';
@@ -49,6 +50,8 @@
 
   const items = $derived(find(language.id, query));
   const heard = $derived(library.heard(items).length);
+  const recall = $derived(plan(items));
+  const paired = $derived(recall.due + recall.fresh > 0 || recall.next !== null);
   const narrowed = $derived(!!(at.q || at.show || at.level || at.lesson));
 
   const STEP = 60;
@@ -89,11 +92,11 @@
     </div>
   </div>
 
-  {#if heard}
+  {#if heard || paired}
     <div class="practice" role="toolbar" aria-label="Practice these">
-      <p><b class="nums">{heard.toLocaleString()}</b> recorded</p>
-      {#each [['review', 'Review'], ['quiz', 'Quiz'], ['compare', 'Compare'], ['listen', 'Listen']] as const as [activity, name] (activity)}
-        {const ready = $derived(activity !== 'compare' || heard > 1)}
+      <p class={{ none: !heard }}><b class="nums">{heard.toLocaleString()}</b> recorded</p>
+      {#each [['practice', 'Recall'], ['review', 'Review'], ['quiz', 'Quiz'], ['compare', 'Compare'], ['listen', 'Listen']] as const as [activity, name] (activity)}
+        {const ready = $derived(activity === 'practice' ? paired : heard > (activity === 'compare' ? 1 : 0))}
         <svelte:element this={ready ? 'a' : 'span'} class={['way', { idle: !ready }]} href={ready ? libraryPath(at, activity) : undefined} role={ready ? undefined : 'link'} aria-disabled={ready ? undefined : 'true'}><Glyph name={activity} size={24} /><span>{name}</span></svelte:element>
       {/each}
     </div>
@@ -172,15 +175,16 @@
   section .said { font-size: 1.1875rem; font-weight: 400; line-height: 1.45; }
   .practice { position: fixed; z-index: 5; inset: auto auto calc(max(24px, env(safe-area-inset-bottom))) 50%; translate: -50%; display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 20px); padding: 8px; border-radius: 34px; background: var(--ink); color: var(--paper); box-shadow: 0 20px 48px -18px rgb(28 26 24 / 0.6); animation: rise 0.56s var(--settle); }
   .practice p { padding: 0 14px 0 18px; white-space: nowrap; }
+  .practice .none { display: none; }
   .way { display: flex; align-items: center; gap: 9px; min-height: 52px; padding: 0 18px 0 14px; border-radius: 26px; font-weight: 550; text-decoration: none; transition: background-color 0.14s ease-out, opacity 0.14s ease-out; }
   .idle { opacity: 0.45; }
   @media (hover: hover) { a.way:hover { background: var(--ink-hover); } section a:hover .said { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; } }
+  @media (max-width: 860px) { .practice p { display: none; } }
   @media (max-width: 480px) { .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   @media (max-width: 699px) {
     main { gap: 16px; padding-bottom: 120px; }
     .practice { position: sticky; inset: max(8px, env(safe-area-inset-top)) auto auto; translate: none; justify-content: space-around; gap: 0; max-width: none; margin-inline: -6px; padding: 5px; border-radius: 26px; box-shadow: 0 0 0 6px var(--paper); }
-    .practice p { display: none; }
-    .way { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 0; border-radius: 21px; font-size: min(0.8125rem, 5vw); line-height: 1.2; }
+    .way { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 0; border-radius: 21px; font-size: min(0.8125rem, 3.7vw); line-height: 1.2; }
     .open :global(.thumb) { --size: 64px !important; }
     .open { gap: 14px; }
   }

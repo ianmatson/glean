@@ -12,9 +12,13 @@ If Glean finds work from before accounts, it shows a count and date. Check the a
 
 ## Sync between devices
 
-With permission from everyone recorded, choose **Settings → Turn on sync** on the device with your library. Wait for **Up to date**. Sign in with the same email on your other device and turn on sync there too. Leave the app open while it transfers the library. An unfinished recording stays on the device that made it. Finish or recover it first.
+**Sync is on by default when you sign in with a fresh browser profile or on a new device.** Glean syncs lessons, photos, recordings and practice history. Ask everyone recorded before storing their voice online. To keep new material local, choose **Settings → Sync → Pause** before recording, importing or restoring a backup. Pausing leaves existing copies in place.
 
-Keep working offline. Glean catches up when it’s open and connected again. **Pause** stops transfers on this device and leaves existing copies in place. If two offline edits conflict, look for a second lesson labeled “(conflict copy)”. Compare the versions before deleting either one.
+Existing local-only libraries stay local, and a pause stays in effect until you resume. Claiming work from before Glean had accounts also turns sync off on that device. Choose **Turn on sync** or **Resume sync** in Settings when you’re ready to upload the whole library.
+
+Finish or recover any unfinished recording on the device that made it. Wait for **Up to date**, then sign in with the same email on your other device. Keep Glean open while it transfers the library.
+
+Keep working offline. Glean catches up when it’s open and connected again. If two offline edits conflict, look for a second lesson labeled “(conflict copy)”. Compare the versions before deleting either one.
 
 **Deletions sync too.** Keep a separate `.glean` backup and verify it before clearing browser storage. You can restore one in Settings without enabling sync. Recordings may identify speakers. Cloud storage uses managed encryption and Glean operators can access the data. Use a trusted device and separate browser profiles on shared devices.
 
@@ -43,10 +47,12 @@ The two frontends build independently. During development and preview the app pr
 
 1. Start with two pictures. Ask a speaker to name each one. Point to the picture you hear, then add another when you’re ready.
 2. Make a separate pass to record each response or import audio you already have. Keep the takes you like. You can add a written form later.
-3. Practice from the recordings. Bookmark anything you want to come back to. If two words sound similar, play them back to back.
-4. Try the same process with the steps of a familiar activity or a story. Keep new words in the same language library so you can find them again.
+3. Open **Recall** from a lesson or the language’s home screen. When you hear a word or see it written, try to remember its meaning. When you see a picture or reminder, say the word aloud before revealing the answer.
+4. Check your answer against the picture, reminder, recording or written word. Did you remember it? Choose **No**, **With effort** or **Yes**. Words you miss come back sooner. **Skip** leaves the schedule alone.
+5. Bookmark anything you want to come back to. If two words sound similar, play them back to back.
+6. Try the same process with the steps of a familiar activity or a story. Keep new words in the same language library so you can find them again.
 
-Your practice results are separate from the speaker’s examples. Recognizing a recording in a quiz tells you what to study next. To check a transcript, listen to the original with the speaker.
+[Recall](docs/recall.md) schedules understanding and speaking separately. Your answers only affect practice. To verify a transcript, use **Check** and listen to the original with the speaker.
 
 ## Try an offline lesson
 
@@ -58,15 +64,15 @@ npm run offline
 
 Visit [the production preview](http://localhost:4173) and sign in while the local services are running. When the app is ready for offline use, stop the services, reload and replay a recording. Microphone access requires permission and a secure context such as localhost or HTTPS. Signing out locks the library. Signing back in requires a connection and access to the same mailbox.
 
-**Signing in alone leaves sync off on a new device.** Each account has its own library in this browser on this origin. The development and preview servers use different ports, so each has a separate library even when the browser shares a localhost cookie. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
+Each account has its own local library in this browser on this origin. The development and preview servers use different ports, so each has a separate local library even when the browser shares a localhost cookie. Save a backup before clearing site data, changing devices or moving between origins. Treat exported files like the original recordings. A backup contains readable material and has no built-in encryption.
 
 Recordings can identify a speaker. Imported audio can also contain metadata from the original recorder. Keep identifiable material out of the sample lesson, screenshots, bug reports and source control.
 
 ### Check recovery before using real recordings
 
-1. Make a short lesson with two pictures and one expression without a picture. Use disposable recordings. Leave one written form empty.
+1. In the local preview, sign in with a test address and pause sync in Settings. Make a short lesson with two pictures and one expression without a picture. Use disposable recordings. Leave one written form empty.
 2. Save two takes of the same item, choose one for listening practice, bookmark it and make a backup. Keep the original library intact.
-3. Open the same app in a fresh browser profile, sign in and restore the backup. Listen to both takes and check the selected take, bookmark and blank spelling.
+3. Open the preview in a fresh browser profile with a different, unused test address. Pause sync and confirm the library is empty so you know the lesson came from the file. Choose **Settings → Restore from a file**. Listen to both takes and check the selected take, bookmark and blank spelling.
 4. Restore the same file again. Check that no lesson or recording was duplicated. Close the app, disconnect and reopen it. Review should still play the selected take.
 
 Use a second profile or device for this check. Deleting the only local copy to test a backup puts that copy at risk.

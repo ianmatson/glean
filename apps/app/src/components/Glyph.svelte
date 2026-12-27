@@ -22,6 +22,7 @@
   {:else if name === 'table'}<rect x="3.6" y="3.6" width="11.4" height="11.4" rx="2.8" /><rect x="17" y="3.6" width="11.4" height="11.4" rx="2.8" /><rect x="3.6" y="17" width="11.4" height="11.4" rx="2.8" /><circle cx="22.7" cy="22.7" r="5.7" />
   {:else if name === 'record'}<circle cx="16" cy="16" r="11.6" />
   {:else if name === 'check'}<path d="m6.6 17.2 6.5 6.4L25.6 9.4" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  {:else if name === 'practice'}<rect x="10.6" y="3.2" width="18" height="18" rx="4" opacity="0.42" /><path fill-rule="evenodd" d="M7.4 9.2h11.8a4 4 0 0 1 4 4V25a4 4 0 0 1-4 4H7.4a4 4 0 0 1-4-4V13.2a4 4 0 0 1 4-4Zm5.9 4.7a5.2 5.2 0 1 0 0 10.4 5.2 5.2 0 0 0 0-10.4Z" />
   {:else if name === 'review'}<path d="M3.4 9.3v13.4a1.3 1.3 0 0 0 1.98 1.11l10.9-6.7a1.3 1.3 0 0 0 0-2.22L5.38 8.19A1.3 1.3 0 0 0 3.4 9.3Z" /><rect x="19.4" y="7.6" width="9.4" height="3.6" rx="1.8" /><rect x="19.4" y="14.2" width="9.4" height="3.6" rx="1.8" /><rect x="19.4" y="20.8" width="5.6" height="3.6" rx="1.8" />
   {:else if name === 'quiz'}<g opacity="0.42"><circle cx="6.4" cy="10.4" r="3.7" /><circle cx="25.6" cy="10.4" r="3.7" /><circle cx="6.4" cy="21.9" r="3.7" /><circle cx="16" cy="21.9" r="3.7" /><circle cx="25.6" cy="21.9" r="3.7" /></g><circle cx="16" cy="10.4" r="5.4" />
   {:else if name === 'compare'}<circle cx="11.4" cy="16" r="8.4" /><path d="M20.6 7.6a8.4 8.4 0 1 1-4.6 15.43 10 10 0 0 0 0-14.06 8.37 8.37 0 0 1 4.6-1.37Z" opacity="0.42" />

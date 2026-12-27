@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte';
 
-export const ACTIVITIES = ['table', 'record', 'check', 'review', 'quiz', 'compare', 'listen'] as const;
+export const ACTIVITIES = ['table', 'record', 'check', 'practice', 'review', 'quiz', 'compare', 'listen'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 export type Route =
   | { name: 'home' | 'new' | 'library' | 'settings' }
