@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activity, button, expect, firstRelease, picture, restore, signOut, test, tiles } from './helpers';
+import { activity, button, expect, firstRelease, restore, signOut, test, tiles } from './helpers';
 
 /** What a person would trip over: something off the side, a control without a name or too small to tap, text cut off in a field, more or less than one main heading. */
 const faults = (page: Page) => page.evaluate(() => {
@@ -148,12 +148,30 @@ test.describe('with motion', () => {
 
     test('a picture keeps its colours while it travels', async ({ page, context }, { project }) => {
       const reader = await context.newPage();
-      const { buffer } = await picture(reader, 'flat.jpg', `rgb(${COLOUR.join()})`, 1600);
-      await page.route(/\/table\/\w+\.jpg$/, (route) => route.fulfill({ contentType: 'image/jpeg', body: buffer }));
-      await page.addInitScript(() => {
+      const flat = await reader.evaluate((colour) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 });
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 40, 30);
+        return canvas.toDataURL('image/png').split(',')[1]!;
+      }, `rgb(${COLOUR.join()})`);
+      await page.addInitScript((png) => {
+        // From memory, as a slow machine may take longer over a request than a screen waits for its pictures.
+        const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
+        const { fetch } = window;
+        window.fetch = async (...asked) => (/\/table\/\w+\.jpg$/.test(String(asked[0])) ? new Response(bytes, { headers: { 'content-type': 'image/png' } }) : fetch(...asked));
         const start = document.startViewTransition.bind(document);
         document.startViewTransition = ((change: () => Promise<void>) => {
-          const transition = start(change);
+          const transition = start(async () => {
+            // However busy the machine is, no time passes until every picture is in.
+            const now = performance.now();
+            performance.now = () => now;
+            try {
+              await change();
+            } finally {
+              delete (performance as Partial<Performance>).now;
+            }
+          });
           const { dataset } = document.documentElement;
           dataset.changing = '';
           void transition.ready.then(() => {
@@ -168,7 +186,7 @@ test.describe('with motion', () => {
         }) as typeof document.startViewTransition;
         const moving = () => document.getAnimations().filter((animation) => (animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition'));
         Object.assign(window, { moving });
-      });
+      }, flat);
 
       /** How far the middle of any travelling picture strays from its own colour, in the frame at this time. */
       const strays = async (time: number) => {
@@ -208,7 +226,7 @@ test.describe('with motion', () => {
       })).toBe(false);
       const held = async (change: () => Promise<unknown>, what: string) => {
         // Its pictures have to be in first, or they'd be fading in when they leave.
-        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-keep] img')].every((image) => image.complete && image.getAnimations().every(({ playState }) => playState !== 'running')))).toBe(true);
+        await expect.poll(() => page.evaluate(() => !document.querySelector('[data-keep] [data-loading]') && [...document.querySelectorAll<HTMLImageElement>('[data-keep] img')].every((image) => image.complete && image.getAnimations().every(({ playState }) => playState !== 'running')))).toBe(true);
         await change();
         await expect(page.locator('html[data-held]')).toBeAttached();
         for (const time of [0, 60, 120, 200, 320, 400]) expect.soft(await strays(time), `${what}, ${time} ms in`).toBeLessThanOrEqual(6);

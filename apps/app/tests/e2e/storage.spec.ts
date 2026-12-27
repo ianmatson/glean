@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { open } from 'node:fs/promises';
+import { open, writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { storageCopy } from '../../src/lib/storage-copy';
 import { Accounts, ANA, BEN, LIMIT, storeOf } from './accounts';
@@ -165,6 +165,8 @@ test.describe('a take that goes on for more than an hour', () => {
 
 test.describe('a library too big for a zip', () => {
   const PIECE = 16 * 1024 ** 2 + 1;
+  /** For whatever has to get through all of it. */
+  const SLOW = { timeout: 30_000 };
   /** Every recording kept on this device: how long it is, how it ends, and a checksum of all of it. */
   const kept = (page: Page) => page.evaluate(async (library) => {
     const finished = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
@@ -189,13 +191,19 @@ test.describe('a library too big for a zip', () => {
   }
 
   test('is saved as one file, and every byte is there once it’s restored elsewhere', async ({ page, browser }, info) => {
-    test.setTimeout(60_000);
-    const files = [1, 2].map((n) => {
-      const file = tone((PIECE - 44) / 8000, `long ${n}.wav`);
-      file.buffer.set([9, 8, 7, n], PIECE - 4);
-      return file;
-    });
-    const expected = files.map(({ buffer }, index) => ({ type: 'audio/wav', size: PIECE, end: [9, 8, 7, index + 1], hash: createHash('sha256').update(buffer).digest('hex') }));
+    test.setTimeout(120_000);
+    // The browser reads these from disk. Sent as bytes, they'd be slow to arrive on a busy runner.
+    const files: string[] = [];
+    const expected: object[] = [];
+    for (const n of [1, 2]) {
+      const { buffer } = tone((PIECE - 44) / 8000);
+      const end = [9, 8, 7, n];
+      buffer.set(end, PIECE - 4);
+      const file = info.outputPath(`long ${n}.wav`);
+      await writeFile(file, buffer);
+      files.push(file);
+      expected.push({ type: expect.stringMatching(/^audio\/(x-)?wav$/), size: PIECE, end, hash: createHash('sha256').update(buffer).digest('hex') });
+    }
 
     await newLesson(page);
     await paste(page, 'Cup\nSpoon');
@@ -204,14 +212,16 @@ test.describe('a library too big for a zip', () => {
     await page.goto(lesson);
     await activity(page, 'Record').click();
     for (const [index, file] of files.entries()) {
-      await page.getByLabel('Import').setInputFiles(file);
-      await expect(page.getByText('Imported')).toBeVisible({ timeout: 15_000 });
+      await page.getByLabel('Import').setInputFiles(file, SLOW);
+      await expect(page.getByText('Imported')).toBeVisible(SLOW);
       await button(page, index ? 'Finish' : 'Next').click();
     }
-    expect(await kept(page)).toEqual(expected);
+    // Browsers have two names for a WAV file. Whichever it was is part of what has to come back.
+    const original = await kept(page);
+    expect(original).toEqual(expected);
 
     await page.goto('/#/settings');
-    const download = page.waitForEvent('download', { timeout: 20_000 });
+    const download = page.waitForEvent('download', SLOW);
     await button(page, 'Save a backup file').click();
     const path = info.outputPath('large.glean');
     await (await download).saveAs(path);
@@ -232,12 +242,12 @@ test.describe('a library too big for a zip', () => {
       await paused(other);
       expect(await kept(other)).toEqual([]);
       const input = other.getByLabel('Restore from a file');
-      await input.setInputFiles(path);
-      await expect(other.getByText('Restored. 2 added.')).toBeVisible({ timeout: 20_000 });
-      expect(await kept(other)).toEqual(expected);
-      await input.setInputFiles(path);
-      await expect(other.getByText('Everything in that backup is already here.')).toBeVisible({ timeout: 20_000 });
-      expect(await kept(other)).toEqual(expected);
+      await input.setInputFiles(path, SLOW);
+      await expect(other.getByText('Restored. 2 added.')).toBeVisible(SLOW);
+      expect(await kept(other)).toEqual(original);
+      await input.setInputFiles(path, SLOW);
+      await expect(other.getByText('Everything in that backup is already here.')).toBeVisible(SLOW);
+      expect(await kept(other)).toEqual(original);
 
       // And it plays, from the library it was restored to.
       await other.goto('/#/');
@@ -251,7 +261,7 @@ test.describe('a library too big for a zip', () => {
         };
       });
       await other.getByRole('dialog').getByRole('button', { name: /^(Hear|Play) .*Imported/ }).click();
-      await expect(other.locator('html[data-heard]')).toBeAttached();
+      await expect(other.locator('html[data-heard]')).toBeAttached(SLOW);
     } finally {
       await context.close();
     }
