@@ -9,9 +9,9 @@ const OFTEN = { intervals: [100] }; // the shortest word lasts 0.8 seconds, and 
 const lesson = (page: Page) => page.getByRole('group', { name: 'Two pictures to hear' });
 const table = (page: Page) => page.getByRole('group', { name: 'Pictures on the table' });
 const practice = (page: Page) => page.getByRole('group', { name: 'Find what you hear' });
-const routine = (page: Page) => page.getByRole('region', { name: 'Next, ask how they make tea.' });
-const story = (page: Page) => page.getByRole('region', { name: 'Then ask for a story.' });
-const anyLanguage = (page: Page) => page.getByRole('region', { name: 'Any language, written or not.' });
+const routine = (page: Page) => page.getByRole('region', { name: '“How do you make tea?”' });
+const story = (page: Page) => page.getByRole('region', { name: 'Ask for a story.' });
+const anyLanguage = (page: Page) => page.getByRole('region', { name: 'What if there’s no writing system?' });
 const kept = (page: Page) => story(page).getByRole('group', { name: 'Words you kept' }).getByRole('button');
 const speaking = (page: Page) => page.locator('.disc.on, .speaking'); // the disc that is lit
 const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'That sound didn’t load. Press it again.' });
@@ -90,7 +90,7 @@ test('nothing runs off the side at any width, with every picture out, every word
 
 async function readsAtOnce(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText('Record the words they teach you, then practice listening on your own, even if their language has no course.')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Record a few words with someone who speaks it. Glean uses those recordings to quiz you later.')).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('Works offline after you sign in.')).toBeInViewport({ ratio: 1 });
   for (const name of ['Start a lesson', 'Try a sample lesson']) {
     const link = page.getByRole('link', { name }).first();
@@ -122,6 +122,135 @@ test('on the shortest phones the words and both links come first, with the pictu
   await page.goto('/');
   await readsAtOnce(page);
   await expect(lesson(page).getByRole('button', { name: 'lime' })).toBeInViewport({ ratio: 0.5 });
+});
+
+/** Where every section, control and photograph is on the page, how it is cropped and which one it is.
+    A browser may turn to a sharper copy it already has. That is the same photograph. */
+const geometry = (page: Page) => page.evaluate(() => {
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return [...document.querySelectorAll<HTMLElement>('header, section, footer, h1, h2, .pill, .scene, .screen, .panel, .frame, .picture, .pictures, .spread, .strip, .step, .poster, main img')].map((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    const name = `${node.closest('section')?.getAttribute('aria-labelledby') ?? 'first screen'} ${node.tagName.toLowerCase()}.${node.classList[0]}`;
+    const box = [x, y + scrollY, width, height].map(round).join(' ');
+    return node instanceof HTMLImageElement ? `${name} ${box} ${new URL(node.currentSrc || node.src).pathname.replace(/-\d+(?=\.webp$)/, '')} ${getComputedStyle(node).maskImage}` : `${name} ${box}`;
+  });
+});
+
+/** Changes the height left for the page and nothing else, as a toolbar does. The screen stays the size it is. */
+async function toolbar(page: Page) {
+  const { width } = page.viewportSize()!;
+  const screen = await page.evaluate(() => ({ screenWidth: window.screen.width, screenHeight: window.screen.height }));
+  const browser = await page.context().newCDPSession(page);
+  return async (height: number) => {
+    await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true, ...screen });
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(height);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+}
+
+// Each height is listed with the toolbar out, on its way and gone.
+test.describe('as a browser’s toolbar comes and goes', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'only Chrome can change the page’s height apart from the screen’s');
+  test.use({ isMobile: true, hasTouch: true });
+
+  for (const [device, width, heights, screen] of [
+    ['a phone', 390, [664, 745, 797], [390, 844]],
+    ['an Android phone', 412, [732, 790, 846], [412, 915]],
+    ['a large phone', 430, [739, 830, 885], [430, 932]],
+    ['an iPhone on its side', 844, [340, 365, 390], [390, 844]], // its screen is described as if held upright
+    ['a large iPhone on its side', 932, [380, 405, 430], [430, 932]],
+    ['an Android phone on its side', 915, [340, 365, 412], [915, 412]],
+    ['a small folding phone, open', 673, [640, 680, 720], [673, 841]],
+    ['a folding phone, open', 756, [683, 720, 760], [756, 832]],
+    ['a folding phone, open on its side', 829, [590, 640, 690], [829, 690]],
+    ['a tablet', 768, [940, 980, 1024], [768, 1024]],
+    ['a large tablet', 1024, [1270, 1320, 1366], [1024, 1366]],
+    ['a tablet on its side', 1180, [746, 780, 820], [820, 1180]],
+    ['a wide tablet on its side', 1280, [680, 740, 800], [1280, 800]],
+  ] as const) {
+    test.describe(device, () => {
+      test.use({ viewport: { width, height: heights[0] }, contextOptions: { screen: { width: screen[0], height: screen[1] } } });
+      test('starts with the whole first screen, and nothing moves, grows or is cropped again', async ({ page }) => {
+        await page.goto('/');
+        await settled(page);
+        await readsAtOnce(page);
+        for (const name of ['lime', 'glass']) await expect(lesson(page).getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+        const setHeight = await toolbar(page);
+
+        for (let i = 0; i < 2; i++) await table(page).getByRole('button', { name: 'Add a picture' }).click();
+        for (const word of ['botol', 'gula']) await story(page).getByRole('button', { name: `Keep ${word}` }).click();
+        for (const image of await page.locator('main img').all()) {
+          await image.scrollIntoViewIfNeeded();
+          await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth)).toBeGreaterThan(0);
+        }
+        await expect(speaking(page)).toHaveCount(0);
+        await settled(page);
+
+        // A whole round of practice fits, and is where a change above would push the page along.
+        const pictures = practice(page).locator('.pictures');
+        await pictures.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await expect(pictures).toBeInViewport({ ratio: 1 });
+        const before = await geometry(page);
+        const place = await pictures.boundingBox();
+        const fetched: string[] = [];
+        page.on('request', (request) => fetched.push(request.url()));
+        for (const height of [heights[1], heights[2], heights[1], heights[0]]) {
+          await setHeight(height);
+          await settled(page);
+          expect(await geometry(page), `${width} by ${height}`).toEqual(before);
+          expect(await pictures.boundingBox(), `${width} by ${height}`).toEqual(place);
+        }
+        expect(fetched).toEqual([]); // no photograph is fetched again at another size
+      });
+    });
+  }
+
+  // No shape is safe to rely on: a toolbar, a keyboard or a split screen can leave any height at all.
+  for (const width of [320, 360, 480, 600, 640, 720, 768, 834, 900, 1024, 1180, 1366]) {
+    test.describe(`${width}px wide`, () => {
+      test.use({ viewport: { width, height: 300 }, contextOptions: { screen: { width, height: 1400 } } });
+      test('looks the same at any height, with the pictures to press on the tablet in the photograph', async ({ page }) => {
+        await page.goto('/');
+        await settled(page);
+        const setHeight = await toolbar(page);
+        const before = await geometry(page);
+        for (const height of [420, 470, 540, 600, 660, 720, 800, 900, 1000, 1200, 1400]) {
+          await setHeight(height);
+          expect(await geometry(page), `${width} by ${height}`).toEqual(before);
+        }
+        const scene = await page.locator('.scene').evaluate((node) => {
+          const photo = node.querySelector('img')!;
+          const [box, tablet] = [photo, node.querySelector('.screen')!].map((part) => part.getBoundingClientRect()) as [DOMRect, DOMRect];
+          return {
+            wide: photo.naturalWidth > photo.naturalHeight,
+            stretched: box.width / box.height / (photo.naturalWidth / photo.naturalHeight),
+            tablet: [(tablet.x - box.x) / box.width, (tablet.y - box.y) / box.height],
+          };
+        });
+        expect(scene.stretched).toBeCloseTo(1, 2);
+        const [left, top] = scene.wide ? [0.4948, 0.3076] : [0.2461, 0.6296];
+        expect(scene.tablet[0]).toBeCloseTo(left, 2);
+        expect(scene.tablet[1]).toBeCloseTo(top, 2);
+      });
+    });
+  }
+});
+
+test('in a window on a computer, the first screen and the pictures still fit the height there is', async ({ page }) => {
+  const sizes: number[][] = [];
+  for (const height of [640, 900]) {
+    await page.setViewportSize({ width: 1440, height });
+    await page.goto('/');
+    await settled(page);
+    await readsAtOnce(page);
+    for (const group of [table(page), practice(page)]) {
+      await group.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      await expect(group).toBeInViewport({ ratio: 1 });
+    }
+    sizes.push([(await table(page).boundingBox())!.height, (await practice(page).boundingBox())!.height]);
+  }
+  expect(sizes[1]![0]).toBeGreaterThan(sizes[0]![0]!);
+  expect(sizes[1]![1]).toBeGreaterThan(sizes[0]![1]!);
 });
 
 test('voices load and play only when pressed, one at a time, and nothing is stored', async ({ page }) => {
@@ -281,13 +410,13 @@ test('practice asks by ear, says a missed word again and finishes with all four 
   await expect.poll(sounding, OFTEN).toBe(1);
 
   await choose('glass');
-  await expect(says).toHaveText('Yes, the glass. Press for another.');
+  await expect(says).toHaveText('Yes, the glass. Play the next word.');
   await expect(practice(page).getByText('gelas')).toHaveAttribute('aria-hidden', 'false');
   for (const name of ['bottle', 'bread', 'spoon']) {
     await press(hear);
     await choose(name);
   }
-  await expect(says).toHaveText('You found all four. Press to go again.');
+  await expect(says).toHaveText('You got all four. Play again?');
   await press(hear);
   await expect(says).toHaveText('Which one was it?');
   await expect(practice(page).locator('.found')).toHaveCount(0);
@@ -300,13 +429,13 @@ test('a round isn’t stuck when its word doesn’t load', async ({ page }) => {
   const hear = practice(page).getByRole('button', { name: 'Hear a word' });
   await press(hear);
   await expect(notice(page)).toBeVisible();
-  await expect(says).toHaveText('Press the gold disc. Tap what you hear.'); // nothing was heard, so nothing was asked
+  await expect(says).toHaveText('Press play, then pick the picture.'); // nothing was heard, so nothing was asked
   await expect(says).toHaveAttribute('aria-busy', 'false');
   await page.unroute('**/demo/glass.wav');
   await press(hear);
   await expect(says).toHaveText('Which one was it?');
   await press(practice(page).getByRole('button', { name: 'Choose the glass' }));
-  await expect(says).toHaveText('Yes, the glass. Press for another.');
+  await expect(says).toHaveText('Yes, the glass. Play the next word.');
 });
 
 test('a routine plays its steps in order, stops when asked, and gives way to a step you press', async ({ page }) => {
@@ -354,12 +483,12 @@ for (const [device, viewport] of [['a phone', PHONE], ['a desktop', DESK]] as co
     ]);
     await expect(story(page).getByText('There was always a lump of')).toBeVisible();
     await expect(kept(page)).toHaveAccessibleName('Hear the word for bread roti'); // one is kept from the start
-    await expect(line).toHaveText('Press a highlighted word to keep it.');
+    await expect(line).toHaveText('Select a highlighted word to save it.');
     const before = await layout();
 
     await press(word('Keep botol'));
     await expect(kept(page)).toHaveCount(2);
-    await expect(line).toHaveText('botol is one of your words.');
+    await expect(line).toHaveText('botol saved.');
     await expect.poll(sounding, OFTEN).toBe(1);
     await expect(speaking(page)).toHaveCount(0);
     await expect(page.locator('.carried')).toHaveCount(0); // it has landed
@@ -367,10 +496,10 @@ for (const [device, viewport] of [['a phone', PHONE], ['a desktop', DESK]] as co
     await press(kept(page).nth(1));
     await expect.poll(sounding, OFTEN).toBe(1);
 
-    await press(word('Put it back'));
+    await press(word('Remove'));
     expect(await sounding()).toBe(0);
     await expect(kept(page)).toHaveCount(1);
-    await expect(line).toHaveText('Press a highlighted word to keep it.');
+    await expect(line).toHaveText('Select a highlighted word to save it.');
 
     // In any order, the pictures stand in the order of the story.
     for (const name of ['gula', 'botol']) await press(word(`Keep ${name}`));
@@ -379,10 +508,10 @@ for (const [device, viewport] of [['a phone', PHONE], ['a desktop', DESK]] as co
 
     for (const name of ['roti', 'gula', 'botol']) {
       await press(story(page).locator('.note').getByRole('button', { name: `Hear ${name}` }));
-      await press(word('Put it back'));
+      await press(word('Remove'));
     }
     await expect(kept(page)).toHaveCount(0);
-    await expect(story(page).getByText('The words you keep go here.')).toBeVisible();
+    await expect(story(page).getByText('No saved words yet.')).toBeVisible();
     expect(await layout()).toEqual(before);
   });
 }
@@ -392,7 +521,7 @@ test('with a keyboard, putting a word back leads back to it in the story', async
   await story(page).getByRole('button', { name: 'Keep botol' }).focus();
   await page.keyboard.press('Enter');
   await expect(kept(page)).toHaveCount(2);
-  await story(page).getByRole('button', { name: 'Put it back' }).focus();
+  await story(page).getByRole('button', { name: 'Remove' }).focus();
   await page.keyboard.press('Enter');
   await expect(story(page).getByRole('button', { name: 'Keep botol' })).toBeFocused();
 });
@@ -404,7 +533,7 @@ test('what you hear can be written your own way, and it goes nowhere', async ({ 
   await anyLanguage(page).scrollIntoViewIfNeeded();
   const note = anyLanguage(page).getByLabel('Your note');
   await expect(note).toHaveValue('guh-LAHSS');
-  await expect(anyLanguage(page).getByText('The spelling, once you have it')).toBeVisible();
+  await expect(anyLanguage(page).getByText('Spelling', { exact: true })).toBeVisible();
   await press(anyLanguage(page).getByRole('button', { name: 'Hear the word for glass' }));
   await expect(speaking(page)).toHaveCount(1);
 
@@ -473,7 +602,7 @@ test('with less motion, voices still play and nothing travels', async ({ page })
     .filter((animation) => Number(animation.effect!.getComputedTiming().duration) > 160)
     .map((animation) => (animation instanceof CSSTransition ? animation.transitionProperty : 'animation'))
     .filter((property) => property !== 'opacity' && property !== 'color'));
-  for (const name of ['Add a picture', 'Keep botol', 'Put it back', 'Play the steps']) {
+  for (const name of ['Add a picture', 'Keep botol', 'Remove', 'Play the steps']) {
     await press(page.getByRole('button', { name }));
     expect(await moving(), name).toEqual([]);
     await expect(page.locator('.carried'), name).toHaveCount(0);
@@ -510,14 +639,14 @@ test.describe('without JavaScript', () => {
   test('the whole page can be read and its links open the published app', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading')).toHaveText([
-      'Learn a language from someone you know.',
-      'Start with two.',
-      'The lesson ends. Their voice stays.',
-      'Next, ask how they make tea.',
-      'Then ask for a story.', 'Saturday mornings',
-      'Any language, written or not.',
-      'It stays with you.',
-      'Who will you learn from?',
+      'How do you learn a language without a course?',
+      'Start with two pictures.',
+      'Practice between lessons.',
+      '“How do you make tea?”',
+      'Ask for a story.', 'Saturday mornings',
+      'What if there’s no writing system?',
+      'Where do my lessons go?',
+      'What’s on your table?',
     ]);
     for (const heading of await page.getByRole('heading').all()) await expect(heading).toBeVisible();
     for (const [name, count, href] of [
@@ -534,15 +663,15 @@ test.describe('without JavaScript', () => {
   test('the page says where lessons are kept, what signing in is for and how to move or recover a lesson', async ({ page, request }) => {
     await page.goto('/');
     await expect(page.getByText('Works offline after you sign in.')).toBeVisible();
-    const yours = page.getByRole('region', { name: 'It stays with you.' });
+    const yours = page.getByRole('region', { name: 'Where do my lessons go?' });
     for (const fact of [
-      'Your lessons, pictures and recordings stay in your browser. Glean uses your email to sign you in.',
-      'Sign in while you have a connection. After that, Glean works without one.',
-      'Save a backup file to move your lessons to another device, or to recover them if your browser is cleared. Keep it private: anyone with the file can open it.',
+      'Sign in with your email while you’re online. Glean saves lessons in your browser so you can record and practice offline.',
+      'To sync your library, including photos and recordings, sign in with the same email and turn on cloud sync on each device.',
+      'Deletions sync too. Save a backup in Settings and keep it somewhere private. Anyone with the file can open it.',
     ]) await expect(yours).toContainText(fact);
     // Everything that is served, with the descriptions and picture texts nobody sees on screen.
     const served = await (await request.get('/')).text();
-    expect(served).toContain('Glean uses your email');
+    expect(served).toContain('Sign in with your email');
     expect(served).not.toMatch(/\bno (account|e-?mail|sign(ing)?[ -]?(in|up))|without (an account|signing in)|nothing is uploaded|passkey|\bguest\b/i);
   });
 });
@@ -558,7 +687,7 @@ test('every link leads somewhere', async ({ page, request }) => {
 
 test('a shared link has a title, a description and a picture of the right size', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle('Glean: learn a language from someone you know');
+  await expect(page).toHaveTitle('Glean | Learn a language without a course');
   const meta = (name: string) => page.locator(`meta[name="${name}"], meta[property="${name}"]`).getAttribute('content');
   const published = 'https://glean.ianm.app/';
   expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe(published);

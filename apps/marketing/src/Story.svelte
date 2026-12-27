@@ -74,26 +74,26 @@
 
 <section aria-labelledby="story">
   <div class="text">
-    <h2 id="story">Then ask for a story.</h2>
-    <p class="lead">Record it, and write down whatever you catch, in any mix of languages. Keep the words you want to learn, and give each one its own picture and recording.</p>
+    <h2 id="story">Ask for a story.</h2>
+    <p class="lead">Record the story and take notes in whichever language is easiest. Save a word to practice later, and you can jump back to where you heard it.</p>
   </div>
 
   <!-- A page of notes beside the pictures that come out of it. -->
   <div class="spread" bind:this={spread}>
     <div class="page">
-      <p class="about">Your notes might look like this.</p>
+      <p class="about">Sample notes</p>
       <h3>Saturday mornings</h3>
       <p class="note">Every Saturday her father baked <span class="whole">{@render caught('bread')}.</span> She carried a loaf next door with an empty <span class="whole">{@render caught('bottle')},</span> and the neighbor filled it with milk. There was always a lump of {@render caught('sugar')} for the walk home.</p>
       <div class="next">
-        <p role="status">{#if last}<span class="said" lang={SPOKEN}>{PICTURES[last].word}</span> is one of your words.{:else}Press a highlighted word to keep it.{/if}</p>
-        {#if last}<button type="button" class="undo" onclick={putBack}>Put it back</button>{/if}
+        <p role="status">{#if last}<span class="said" lang={SPOKEN}>{PICTURES[last].word}</span> saved.{:else}Select a highlighted word to save it.{/if}</p>
+        {#if last}<button type="button" class="undo" onclick={putBack}>Remove</button>{/if}
       </div>
     </div>
     <div class="strip" role="group" aria-label="Words you kept">
       {#each CAUGHT as id (id)}
-        <div class={['panel', { away: !kept.includes(id) }]} bind:this={panels[id]}><Picture {id} place={place(id)} heard sizes="(min-width: 900px) min(50vw, 64vh), 62vw" onpress={() => voice.play(id, place(id))} /></div>
+        <div class={['panel', { away: !kept.includes(id) }]} bind:this={panels[id]}><Picture {id} place={place(id)} heard sizes="(min-width: 900px) min(50vw, 720px), 62vw" onpress={() => voice.play(id, place(id))} /></div>
       {/each}
-      {#if !kept.length}<p class="none">The words you keep go here.</p>{/if}
+      {#if !kept.length}<p class="none">No saved words yet.</p>{/if}
     </div>
   </div>
 </section>
@@ -161,7 +161,7 @@
 
   @media (min-width: 900px) {
     .text { grid-template-columns: 1fr minmax(0, 27em); align-items: last baseline; column-gap: 64px; }
-    .spread { grid-template-columns: 1fr 1fr; min-height: clamp(440px, 64svh, 720px); }
+    .spread { grid-template-columns: 1fr 1fr; min-height: clamp(440px, var(--screen) * 0.64, 720px); }
     .page { padding: clamp(40px, 4.4vw, 72px) clamp(32px, 4.4vw, 72px) clamp(40px, 4.4vw, 72px) var(--edge); }
     .note { font-size: clamp(26px, 2.6vw, 42px); }
     .strip { height: auto; }

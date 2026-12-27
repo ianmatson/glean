@@ -19,8 +19,8 @@
 
 <section aria-labelledby="table">
   <div class="text">
-    <h2 id="table">Start with two.</h2>
-    <p class="lead">Put two of your own photos between you, and ask what each one is called. Then they say one and you point to it. No need to speak yet. When both come easily, add a third.</p>
+    <h2 id="table">Start with two pictures.</h2>
+    <p class="lead">Ask what each one’s called. Have the speaker say either word and see if you can point to the right picture. Once that’s easy, add a third.</p>
   </div>
 
   <!-- Every picture shares the width. A new one makes room for itself. -->
@@ -28,7 +28,7 @@
     {#each rows as row, r (r)}
       <div class="row">
         {#each row as id, i (id)}
-          <div class={['panel', { away: r * 2 + i >= laid }]}><Picture {id} place="table:{id}" heard={voice.heard.has(id)} sizes="(min-width: 900px) min(62vh, 660px), min(62vw, 340px)" onpress={() => voice.play(id, `table:${id}`)} /></div>
+          <div class={['panel', { away: r * 2 + i >= laid }]}><Picture {id} place="table:{id}" heard={voice.heard.has(id)} sizes="(min-width: 900px) min(53vw, 660px), min(62vw, 340px)" onpress={() => voice.play(id, `table:${id}`)} /></div>
         {/each}
       </div>
     {/each}
@@ -89,7 +89,7 @@
 
   @media (min-width: 900px) {
     .text { grid-template-columns: 1fr minmax(0, 27em); align-items: last baseline; column-gap: 64px; }
-    .table { display: flex; height: clamp(360px, 62svh, 660px); }
+    .table { display: flex; height: clamp(360px, var(--screen) * 0.62, 660px); }
     .row { display: contents; }
     .row:nth-child(2) .panel.away { flex-grow: 0; }
     .next {

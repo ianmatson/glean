@@ -11,8 +11,8 @@
 
 <section aria-labelledby="any" data-picture="glass">
   <div class="text">
-    <h2 id="any">Any language, written or not.</h2>
-    <p class="lead">Type the name its speakers use for it, and begin. If you can’t spell a word yet, write yourself a note about how it sounds. Add the spelling when someone shows you.</p>
+    <h2 id="any">What if there’s no writing system?</h2>
+    <p class="lead">Pictures and audio are enough. If it helps, jot down how a word sounds to you. You can add a spelling separately.</p>
   </div>
 
   <div class="poster">
@@ -20,7 +20,7 @@
     <div class="try">
       <button type="button" class="hear" onclick={() => voice.play('glass', 'note')}>
         <Disc on={voice.at === 'note'} />
-        <span><span class="sr">Hear the word for glass.</span> Listen, then write what you hear.</span>
+        <span><span class="sr">Hear the word for glass.</span> How would you write it?</span>
       </button>
       <label class="note">
         <span>Your note</span>
@@ -39,7 +39,7 @@
         /></span>
       </label>
       <p class="spelling">
-        <span>The spelling, once you have it</span>
+        <span>Spelling</span>
         <span class="said" lang={SPOKEN}>{PICTURES.glass.word}</span>
       </p>
     </div>
@@ -91,7 +91,7 @@
     .try { width: 56vw; }
   }
   @media (min-width: 900px) {
-    section { grid-template-columns: 46vw minmax(0, 1fr); min-height: min(860px, 92svh); }
+    section { grid-template-columns: 46vw minmax(0, 1fr); min-height: min(860px, var(--screen) * 0.92); }
     .text { padding: var(--space) 0 var(--space) var(--edge); }
     .lead { max-width: min(29em, 40vw - var(--edge) / 2); }
     .poster { --size: min(50vw, 860px); display: grid; align-content: center; padding: var(--space) 0 var(--space) 3vw; }

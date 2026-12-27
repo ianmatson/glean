@@ -10,23 +10,23 @@
   </svg>
 
   <div class="text">
-    <h2 id="yours">It stays with you.</h2>
+    <h2 id="yours">Where do my lessons go?</h2>
     <dl>
       <div>
-        <dt>Easy to find again</dt>
-        <dd>Every word, routine and story in a language shares one library. Search it, and practice what&nbsp;you&nbsp;find.</dd>
+        <dt>One library</dt>
+        <dd>Search across lessons to find a word and hear it in the original recording.</dd>
       </div>
       <div>
-        <dt>On your device</dt>
-        <dd>Your lessons, pictures and recordings stay in your browser. Glean uses your email to sign&nbsp;you&nbsp;in.</dd>
+        <dt>Offline access</dt>
+        <dd>Sign in with your email while you’re online. Glean saves lessons in your browser so you can record and practice offline.</dd>
       </div>
       <div>
-        <dt>Without a signal</dt>
-        <dd>Sign in while you have a connection. After that, Glean works&nbsp;without&nbsp;one.</dd>
+        <dt>Other devices</dt>
+        <dd>To sync your library, including photos and recordings, sign in with the same email and turn on cloud sync on each device.</dd>
       </div>
       <div>
-        <dt>Backed up by you</dt>
-        <dd>Save a backup file to move your lessons to another device, or to recover them if your browser is cleared. Keep it private: anyone with the file can&nbsp;open&nbsp;it.</dd>
+        <dt>Backups</dt>
+        <dd>Deletions sync too. Save a backup in Settings and keep it somewhere private. Anyone with the file can open it.</dd>
       </div>
     </dl>
   </div>

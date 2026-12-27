@@ -10,8 +10,8 @@
   <img class="speaker" src="/table/speaker.webp" srcset="/table/speaker.webp 800w, /table/speaker-1200.webp 1200w" sizes="(min-width: 900px) 50vw, 66vw" width="800" height="800" alt="" loading="lazy" decoding="async" />
   <img class="learner" src="/table/learner.webp" srcset="/table/learner.webp 800w, /table/learner-1200.webp 1200w" sizes="(min-width: 900px) 50vw, 66vw" width="800" height="800" alt="" loading="lazy" decoding="async" />
   <div class="text">
-    <h2 id="begin">Who will you learn from?</h2>
-    <p class="lead"><span>A grandparent, a neighbor, a friend.</span> <span>Two pictures are enough for a first lesson.</span></p>
+    <h2 id="begin">What’s on your table?</h2>
+    <p class="lead"><span>Pick two things and take a photo of each.</span></p>
     <Actions {app} />
   </div>
 </section>
@@ -39,7 +39,7 @@
   section:global(.waiting) .learner { translate: 8% 0; }
 
   @media (min-width: 900px) {
-    section { --saucer: clamp(440px, 50vw, 960px); min-height: min(900px, 92svh); padding-block: var(--space); }
+    section { --saucer: clamp(440px, 50vw, 960px); min-height: min(900px, var(--screen) * 0.92); padding-block: var(--space); }
     .speaker { top: 50%; left: calc(var(--saucer) * -0.4); margin-top: calc(var(--saucer) * -0.5); }
     .learner { top: 50%; right: calc(var(--saucer) * -0.46); bottom: auto; margin-top: calc(var(--saucer) * -0.5); }
     h2 { max-width: 8em; font-size: clamp(56px, 6.4vw, 96px); }

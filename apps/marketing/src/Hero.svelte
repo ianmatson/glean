@@ -8,17 +8,19 @@
 
 <section class="hero">
   <div class="words">
-    <h1>Learn a language from someone you know.</h1>
-    <p>Record the words they teach you, then practice listening on your own, even if their language has no course.</p>
+    <h1>How do you learn a language without a course?</h1>
+    <p>Record a few words with someone who speaks it. Glean uses those recordings to quiz you later.</p>
     <Actions {app} />
-    <p class="note"><span>Any language.</span> <span>Works offline after you sign in.</span></p>
+    <p class="note"><span>Works offline after you sign in.</span></p>
   </div>
 
-  <!-- The photograph is chosen to match: headline beside the table, or above it. -->
+  <!-- The photograph is chosen to match: headline beside the table, or above it. By touch
+       only the width decides, so a toolbar coming or going never swaps it. The styles below
+       ask the same question. -->
   <div class="scene">
     <picture>
-      <source media="(min-width: 640px) and (min-aspect-ratio: 1/1)" srcset="/table/wide-1024.webp 1024w, /table/wide-1536.webp 1536w" sizes="100vw" width="1536" height="1024" />
-      <img src="/table/tall-1024.webp" srcset="/table/tall-640.webp 640w, /table/tall-1024.webp 1024w" sizes="125vw" width="1024" height="1536" alt="Two people share a table, each with a glass of tea. A tablet lies between them. One rests a hand beside it. The other points at what they hear." fetchpriority="high" />
+      <source media="(min-width: 640px) and (min-aspect-ratio: 1/1), (min-width: 640px) and (pointer: coarse)" srcset="/table/wide-1024.webp 1024w, /table/wide-1536.webp 1536w" sizes="100vw" width="1536" height="1024" />
+      <img src="/table/tall-1024.webp" srcset="/table/tall-640.webp 640w, /table/tall-1024.webp 1024w" sizes="(min-width: 900px) 125vw, 100vw" width="1024" height="1536" alt="Two people share a tablet over tea. One points to the screen." fetchpriority="high" />
     </picture>
     <div class="screen">
       <div class="lesson" role="group" aria-label="Two pictures to hear">
@@ -34,7 +36,7 @@
   .hero {
     position: relative;
     container-type: size;
-    height: max(min(290px + 92.25vw, 680px), 100svh - var(--header));
+    height: max(min(290px + 92.25vw, 680px), var(--screen) - var(--header));
     overflow: hidden;
   }
 
@@ -114,12 +116,12 @@
 
   /* The two buttons take a line each. */
   @media (max-width: 350px) {
-    .hero { height: max(650px, 100svh - var(--header)); }
+    .hero { height: max(650px, var(--screen) - var(--header)); }
     .words, .scene { --copy: 424px; }
   }
 
-  @media (min-width: 640px) and (min-aspect-ratio: 1/1) {
-    .hero { height: clamp(320px, 100svh - var(--header), 100vw / 1.46); }
+  @media (min-width: 640px) and (min-aspect-ratio: 1/1), (min-width: 640px) and (pointer: coarse) {
+    .hero { height: clamp(320px, var(--screen) - var(--header), 100vw / 1.46); }
     .words, .scene { --wide: max(150cqh, min(100cqw, 164cqh)); }
     .words {
       display: flex;

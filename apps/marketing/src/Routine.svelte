@@ -17,15 +17,15 @@
 
 <section aria-labelledby="routine">
   <div class="text">
-    <h2 id="routine">Next, ask how they make tea.</h2>
+    <h2 id="routine">“How do you make tea?”</h2>
     <div class="about">
-      <p class="lead">Or anything else they do every day. Photograph each step and record what they say, so the words you know turn up in real sentences.</p>
+      <p class="lead">Knowing the word for sugar is one thing. How do you say “add a little sugar”? Photograph each step and record someone talking you through it.</p>
       <div class="try">
         <button type="button" class="pill" onclick={run}>
           <svg viewBox="0 0 24 24" aria-hidden="true">{#if running}<rect x="6" y="6" width="12" height="12" rx="1.6" />{:else}<path d="M8.4 5.3a.9.9 0 0 1 1.37-.77l10 6.2a.9.9 0 0 1 0 1.54l-10 6.2a.9.9 0 0 1-1.37-.77z" />{/if}</svg>
           {running ? 'Stop' : 'Play the steps'}
         </button>
-        <p>You’ll hear one word from each step.</p>
+        <p>This example plays one word per step.</p>
       </div>
     </div>
   </div>

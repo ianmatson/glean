@@ -13,9 +13,9 @@
   const says = $derived.by(() => {
     if (round.missed) return 'Not that one. Listen again.';
     if (round.asked) return voice.at === 'practice' ? 'Listen.' : 'Which one was it?';
-    if (done) return 'You found all four. Press to go again.';
-    if (last) return `Yes, the ${PICTURES[last].name}. Press for another.`;
-    return 'Press the gold disc. Tap what you hear.';
+    if (done) return 'You got all four. Play again?';
+    if (last) return `Yes, the ${PICTURES[last].name}. Play the next word.`;
+    return 'Press play, then pick the picture.';
   });
 
   async function listen() {
@@ -37,9 +37,9 @@
 
 <section aria-labelledby="practice">
   <div class="text">
-    <h2 id="practice">The lesson ends. Their voice stays.</h2>
-    <p class="lead">With their permission, record each word as you go, or bring in recordings you already have. Later, Glean plays one and you find the picture.</p>
-    <p class="lead">Or just listen, with a pause to say each word back. Bookmark anything that won’t stick.</p>
+    <h2 id="practice">Practice between lessons.</h2>
+    <p class="lead">With the speaker’s permission, record each word in Glean or import audio you already have.</p>
+    <p class="lead">Keep mixing up the same two words? Play them back to back at half speed.</p>
   </div>
 
   <div class="round" role="group" aria-label="Find what you hear">
@@ -79,7 +79,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(8px, 1.1vw, 16px);
     width: 100%;
-    max-width: 82svh;
+    max-width: calc(var(--screen) * 0.82);
     container-type: inline-size;
   }
   .frame { position: relative; container-type: size; aspect-ratio: 1; transition: opacity var(--settle); }
@@ -143,6 +143,6 @@
 
   @media (min-width: 900px) {
     section { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; }
-    .round { justify-self: end; width: 100%; max-width: min(660px, 78svh); }
+    .round { justify-self: end; width: 100%; max-width: min(660px, var(--screen) * 0.78); }
   }
 </style>

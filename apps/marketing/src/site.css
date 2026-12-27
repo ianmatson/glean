@@ -20,10 +20,11 @@
   --edge: max(clamp(20px, 5vw, 80px), (100vw - 1440px) / 2);
   --space: clamp(88px, 11vw, 168px);
 
-  --settle: 420ms cubic-bezier(0.22, 1, 0.36, 1);
-  --travel: 700ms cubic-bezier(0.22, 1, 0.36, 1);
-  --land: 520ms cubic-bezier(0.34, 1.25, 0.64, 1);
-  --press: 140ms ease-out;
+  /* The height a section can count on. A phone or tablet shows more of the page as its
+     browser's toolbar slides away, and nothing may grow, move or change with it. So by touch
+     the height is worked out from the width, here and below. Only a window on a computer is
+     measured. Size to this, never to vh, svh or dvh. */
+  --screen: calc(350px + 92.25vw);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -171,10 +172,21 @@ button {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; }
 }
 
+@media (min-width: 640px) { :root { --screen: 85vw; } }
+@media (min-width: 900px) { :root { --screen: min(64vw, 960px); } }
+
 @media (min-width: 900px) {
   :root { --header: 76px; }
   h2 { font-size: clamp(46px, 5.2vw, 76px); }
 }
+/* A phone on its side is as wide as a tablet and far shorter. This asks about the screen, not
+   the page, so toolbars don't count. An iPhone's screen is narrow whichever way it is held. */
+@media (min-width: 560px) and (max-device-width: 500px), (min-width: 560px) and (max-device-height: 500px) {
+  :root { --header: 60px; --screen: 380px; }
+}
+/* A window on a computer keeps its height until someone changes it. */
+@media (min-width: 640px) and (hover: hover) and (pointer: fine) { :root { --screen: 100svh; } }
+
 @media (min-width: 1800px) {
   .pill { min-height: 56px; padding: 0 28px; font-size: 18px; }
 }
