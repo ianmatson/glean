@@ -26,8 +26,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
   if (request.method !== 'GET' || origin !== self.location.origin) return;
-  // The server owns /api, page loads included. Never answer for it.
-  if (pathname === '/api' || pathname.startsWith('/api/')) return;
+  // The server owns the API and OAuth discovery, page loads included. Never answer for it.
+  if (pathname === '/api' || pathname.startsWith('/api/') || pathname.startsWith('/.well-known/')) return;
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       // Real files first, so opening the credits offline shows the credits.

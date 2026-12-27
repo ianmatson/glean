@@ -1,0 +1,27 @@
+# Glean
+
+> Prepare a language lesson with a learner. Glean works with languages that have no dictionary or agreed spelling.
+
+## Connection
+
+- [MCP endpoint](https://app.glean.ianm.app/api/mcp) – Streamable HTTP POST. OAuth with dynamic public client registration, S256 PKCE and the lessons:draft scope.
+- [OAuth resource metadata](https://app.glean.ianm.app/.well-known/oauth-protected-resource/api/mcp)
+- [Connected apps](https://app.glean.ianm.app/#/connections) – the learner signs in here to review drafts or disconnect a client.
+
+## draft_lesson
+
+When the learner asks to send a set, call draft_lesson with one lesson. Set language to their chosen name for the language being learned. Use level "words" for words or expressions, or "routines" for the steps of one activity. Send a title and an ordered array of 1–100 entries.
+
+Each entry requires a cue, a reminder in a language the learner knows. Use expression for the target wording they supplied and note for context or a question to ask a speaker. Leave expression out if unknown. Preserve spelling and accents. Keep different senses separate. Never put identifying details, credentials or recordings into a draft.
+
+Example arguments for an oral lesson:
+
+    {"title":"At breakfast","language":"Local language","level":"words","entries":[{"cue":"A cup","note":"Ask what changes if the cup is empty."},{"cue":"Pouring water"}]}
+
+Return the reviewUrl to the learner. The learner selects the destination, checks for repeats and adds the lesson in Glean. Drafts expire in seven days. Retry an interrupted send with identical arguments. Changing a draft creates a separate proposal. This tool has no access to a learner's library, recordings, progress or speaker checks.
+
+## Prompt templates
+
+- lesson_from_notes – extract words from the notes the learner shared.
+- prepare_routine – prepare questions about a sequence of actions.
+- check_understanding – quiz the learner using pairs supplied in chat and offer a follow-up lesson.

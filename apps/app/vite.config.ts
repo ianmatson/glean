@@ -56,7 +56,8 @@ function offline(): Plugin {
 }
 
 /** The account API runs beside this one: `npm run dev:api`. It checks the host it was asked on, so that stays as it is. */
-const proxy = { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } };
+const localApi = { target: 'http://127.0.0.1:8787', changeOrigin: false };
+const proxy = { '/api': localApi, '/.well-known': localApi };
 
 export default defineConfig({
   plugins: [svelte(), offline()],

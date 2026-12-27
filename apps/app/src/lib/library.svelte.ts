@@ -1,4 +1,6 @@
-import { Changed, current, libraryName, readOne, readRows, type Change, type Stores } from './db';
+import { Changed, current, FIRST, libraryName, libraryOf, readOne, readRows, type Change, type Stores } from './db';
+import { read as readDevice } from './device';
+import { reviewed, type Destination, type Draft } from './draft';
 import { releaseMedia } from './media';
 import { missingSample, SAMPLE_LESSON, SAMPLE_LESSONS } from './sample';
 import { linesOf } from './transcript';
@@ -221,6 +223,45 @@ export class Library {
   }
 
   // Lessons
+
+  /** Commit one approved draft before acknowledging it to the server. A retry
+   * must never replace later edits, even if another device already synced it. */
+  async addDraft(draft: Draft, destination: Destination, expectedAccountId?: string): Promise<string> {
+    const { id, level, title, entries, target } = reviewed(draft, destination);
+    const save = () => this.write(async () => {
+      const { account, first } = await readDevice();
+      if (!account || (expectedAccountId !== undefined && expectedAccountId !== account)
+        || libraryName() !== (first === account ? FIRST : libraryOf(account))) {
+        throw new DOMException('Account changed', 'InvalidStateError');
+      }
+      if (this.lesson(id)) return [];
+      // Stable keys let two identical saves converge even before the devices have synced.
+      const rows: Change[] = [];
+      let language = 'languageId' in target ? this.language(target.languageId) : this.#named(target.newLanguage);
+      if (!language) {
+        if (!('newLanguage' in target) || this.language(`mcp-${id}`)) throw new Changed();
+        language = { id: `mcp-${id}`, name: target.newLanguage, sample: false, ...stamp() };
+        rows.push({ store: 'languages', put: language });
+      }
+      const lesson: Lesson = { id, languageId: language.id, title, level, table: [], sample: false, ...stamp() };
+      rows.push({ store: 'lessons', put: lesson });
+      for (const [order, entry] of entries.entries()) {
+        const key = `mcp-${id}-${order}`;
+        if (this.item(key)) throw new Changed();
+        rows.push({ store: 'items', put: { ...this.#blank(key, id, order, entry), note: entry.note } });
+      }
+      return rows;
+    }, true);
+    try {
+      await save();
+    } catch (error) {
+      // A simultaneous save in a second tab can win the version check.
+      if (!(error instanceof Changed)) throw error;
+      await save();
+    }
+    this.#persist();
+    return id;
+  }
 
   async createLesson(input: { language?: string; languageId?: string; title?: string; level: Level; idea?: string; about?: string; cues?: { cue: string; expression?: string }[] }): Promise<string> {
     const id = newId();

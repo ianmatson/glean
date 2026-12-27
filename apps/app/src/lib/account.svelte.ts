@@ -74,6 +74,11 @@ class Account {
   arriving: () => Promise<void> = async () => {};
 
   #id: string | null = null;
+  /** Bind account-specific requests to this tab, even if its cookie changes in another. */
+  get activeId() {
+    return this.place === 'in' && !this.closing ? this.#id : null;
+  }
+
   /** The turn in which the server said the session was over. */
   #ended = -1;
   /** Whose library this tab had open before it started over. */
