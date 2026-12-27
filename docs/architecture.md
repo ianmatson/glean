@@ -70,6 +70,9 @@ These are activities within one library. Track practice per learner. Persist the
 
 ## Later work
 
+- **Import an Immerse library.** Check a sample export for lesson order, text and links to original recordings and photos. Preview missing or ambiguous matches before importing. Repeating the import should leave existing lessons and recordings intact without creating duplicates.
+- **Practice with the original audio.** Let a learner select a phrase in a story and practice that excerpt as a word or routine step. Keep a link back to the full recording. Schedule spaced reviews using dated attempts and bookmarks.
+- **Create a lesson from chat (MCP plugin).** Build a Model Context Protocol server so a learner can give ChatGPT notes, a transcript or a word list and ask it to create a set directly in Glean. Start with permission to create one lesson in the chosen language after the learner reviews the entries. A retry must not duplicate the lesson. Keep suggestions unverified and existing recordings private. With separate permission, a later version could check which words are missing from the library.
 - Package the shared app for mobile with Capacitor. Validate native recording interruptions, local files, SQLite and restore on an iPad before a field rollout.
 - Add project membership and explicit reuse permissions before sharing or processing another person’s library. Account sync by itself grants neither permission.
 - Queue only permitted processing. A first experiment can find other occurrences of a marked sound in a different recording. Evaluate on held-out stories, keep outputs traceable and let the learner confirm matches.
