@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activity, button, expect, firstRelease, restore, test, tiles } from './helpers';
+import { activity, button, expect, firstRelease, restore, signOut, test, tiles } from './helpers';
 
 /** What a person would trip over: something off the side, a control without a name or too small to tap, text cut off in a field, more or less than one main heading. */
 const faults = (page: Page) => page.evaluate(() => {
@@ -73,6 +73,42 @@ test('text at one and a half times its size still fits its controls', async ({ p
     await expect.poll(spilling, { message: at || 'home' }).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), at || 'home').toBeLessThanOrEqual(0);
   }
+});
+
+test('screens still change when the browser refuses to change its history', async ({ page }) => {
+  const lesson = page.getByLabel('Lesson name');
+  await page.goto('/#/sample');
+  await expect(lesson).toHaveValue('On the table');
+  // WebKit throws after a hundred times in ten seconds. The others are made to.
+  await page.evaluate(() => {
+    try {
+      for (let i = 0; i < 101; i++) history.replaceState(history.state, '');
+    } catch {
+      return;
+    }
+    History.prototype.replaceState = History.prototype.pushState = () => { throw new DOMException('', 'SecurityError'); };
+  });
+  await page.goto('/#/lesson/sample-animals');
+  await expect(lesson).toHaveValue('Six animals');
+
+  await page.goto('/#/library');
+  await page.getByRole('searchbox').pressSequentially('gelas');
+  await expect(page).toHaveURL(/#\/library\?q=gelas$/);
+  await expect(page.getByRole('button', { name: /^Open/ })).toHaveCount(1);
+  await expect(page.getByRole('searchbox')).toBeFocused();
+
+  // Back leads to the lessons, whatever was open before this one.
+  await page.goto('/#/lesson/sample-table');
+  await page.goto('/#/');
+  await page.goBack();
+  await expect(lesson).toHaveValue('On the table');
+  await button(page, 'Back to lessons').click();
+  await expect(page.getByRole('heading', { name: 'Lessons' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
+  await page.getByRole('link', { name: 'On the table', exact: true }).click();
+  await expect(lesson).toHaveValue('On the table');
+  await signOut(page);
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test.describe('with motion', () => {

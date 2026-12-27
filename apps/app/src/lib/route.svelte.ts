@@ -90,6 +90,16 @@ interface Entry {
   step?: boolean;
 }
 
+/** Changes the tab's history, if the browser will have it. After a hundred times in ten seconds WebKit throws instead. */
+function allowed(change: () => void) {
+  try {
+    change();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The hash keeps every screen linkable without any server rules.
 class Router {
   #first = parse(typeof location === 'undefined' ? '' : location.hash);
@@ -101,6 +111,8 @@ class Router {
   elsewhere: (route: Route) => (() => Promise<string>) | undefined = () => undefined;
 
   #at = 0;
+  /** Whether every place so far could be noted. One that wasn't looks new when someone comes back to it. */
+  #certain = true;
   #paths: string[] = [];
   #scroll = new Map<number, number>();
 
@@ -108,24 +120,34 @@ class Router {
     if (typeof window === 'undefined' || !('history' in window)) return;
     history.scrollRestoration = 'manual';
     this.#at = (history.state as Entry | null)?.at ?? 0;
-    history.replaceState({ ...(history.state as Entry | null), at: this.#at }, '');
+    allowed(() => history.replaceState({ ...(history.state as Entry | null), at: this.#at }, ''));
     this.#paths[this.#at] = location.hash;
     addEventListener('hashchange', () => this.#arrive());
     addEventListener('click', (event) => (pressed = (event.target as Element).closest('a, button')), { capture: true });
   }
 
+  /** Notes which place this is, under another address if there is one. What's on the screen never depends on it. */
+  #note(to?: string) {
+    if (allowed(() => history.replaceState({ at: this.#at }, '', to))) return true;
+    // The address can still change the ordinary way.
+    if (to !== undefined) allowed(() => location.replace(to));
+    return false;
+  }
+
   #arrive() {
     const before = this.#at;
+    const shown = this.#paths[before];
     this.#scroll.set(before, scrollY);
     const known = (history.state as Entry | null)?.at;
     this.#at = known ?? before + 1;
     if (known === undefined) {
-      history.replaceState({ at: this.#at }, '');
+      if (!this.#note()) this.#certain = false;
       this.#paths.length = this.#at;
       this.#scroll.delete(this.#at);
     }
     this.#paths[this.#at] = location.hash;
-    this.#show(location.hash, known === undefined ? 0 : (this.#scroll.get(known) ?? 0), this.#at < before);
+    // When only the address had to catch up, the screen is there already.
+    if (location.hash !== shown) this.#show(location.hash, known === undefined ? 0 : (this.#scroll.get(known) ?? 0), this.#at < before);
   }
 
   #show(hash: string, scroll: number, back = false) {
@@ -169,14 +191,14 @@ class Router {
 
   /** Takes the place of this screen, so going back skips it. */
   replace(to: string) {
-    history.replaceState({ at: this.#at }, '', to);
+    this.#note(to);
     this.#paths[this.#at] = to;
     this.#show(to, 0);
   }
 
   /** Goes a step further within a screen. Going back undoes it, though the address stays the same. */
   step() {
-    if (!(history.state as Entry | null)?.step) history.pushState({ at: this.#at, step: true }, '');
+    if (!(history.state as Entry | null)?.step) allowed(() => history.pushState({ at: this.#at, step: true }, ''));
   }
 
   /** Takes such a step back, if there was one. */
@@ -189,7 +211,7 @@ class Router {
 
   /** Changes what a screen is showing without moving on or animating. */
   refine(to: string) {
-    history.replaceState({ at: this.#at }, '', to);
+    this.#note(to);
     this.#paths[this.#at] = to;
     const { route, query } = parse(to);
     this.route = route;
@@ -198,7 +220,7 @@ class Router {
 
   /** Back to where someone came from if that's `parent`. Otherwise straight there. */
   leave(parent: string) {
-    const before = this.#paths[this.#at - 1];
+    const before = this.#certain ? this.#paths[this.#at - 1] : undefined;
     if (before !== undefined && before.split('?')[0] === parent.split('?')[0]) history.back();
     else this.replace(parent);
   }
