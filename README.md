@@ -54,6 +54,8 @@ The two frontends build independently. During development and preview the app pr
 
 [Recall](docs/recall.md) schedules understanding and speaking separately. Your answers only affect practice. To verify a transcript, use **Check** and listen to the original with the speaker.
 
+You can also [turn notes from ChatGPT or Claude into a lesson](docs/assistants.md). The chat app can send you a draft to review, but it can’t read or change your library.
+
 ## Try an offline lesson
 
 Use the production build to test the offline cache. Run the following from the root.

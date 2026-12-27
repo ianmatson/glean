@@ -12,8 +12,12 @@
   import { player } from './lib/player.svelte';
   import { prefs } from './lib/prefs.svelte';
   import { recorder } from './lib/recorder.svelte';
+  import { forgetReview } from './lib/reviewing';
   import { lessonPath, router, type Route } from './lib/route.svelte';
   import Activity from './views/Activity.svelte';
+  import Connect from './views/Connect.svelte';
+  import Connections from './views/Connections.svelte';
+  import Draft from './views/Draft.svelte';
   import Earlier from './views/Earlier.svelte';
   import Home from './views/Home.svelte';
   import Lesson from './views/Lesson.svelte';
@@ -82,6 +86,12 @@
     });
   });
 
+  // Changes to a draft wait for someone who has to sign in again, but not past signing out.
+  $effect(() => {
+    if (account.closing && account.closing !== 'ended') forgetReview();
+  });
+  const PLACES: Partial<Record<Route['name'], string>> = { connections: 'Connected apps', connect: 'Connect an app', draft: 'Review draft' };
+
   function hidden() {
     if (!document.hidden || account.place !== 'in') return;
     void prefs.save();
@@ -90,7 +100,7 @@
   }
 </script>
 
-<svelte:head><title>{lesson ? `${lesson.title} · Glean` : account.place === 'out' ? 'Sign in · Glean' : 'Glean'}</title></svelte:head>
+<svelte:head><title>{lesson ? `${lesson.title} · Glean` : account.place === 'out' ? 'Sign in · Glean' : PLACES[route.name] ? `${PLACES[route.name]} · Glean` : 'Glean'}</title></svelte:head>
 <svelte:window onbeforeunload={(event) => loose && event.preventDefault()} onpagehide={(event) => event.persisted && veil(true)} onpageshow={returned} />
 <svelte:document onvisibilitychange={hidden} onclickcapture={() => player.unlock()} />
 
@@ -108,6 +118,13 @@
   <!-- One and the same settings before and after a first backup is restored, so what it says about that stays. -->
   {#if route.name === 'settings'}
     <Top bare={!language} /><Settings />
+  {:else if route.name === 'connections'}
+    <!-- A link from a chat app leads where it says, even with an empty library. -->
+    <Top bare={!language} /><Connections />
+  {:else if route.name === 'connect'}
+    {#key route.id}<Connect id={route.id} />{/key}
+  {:else if route.name === 'draft'}
+    {#key route.id}<Draft id={route.id} />{/key}
   {:else if !language}
     <Welcome />
   {:else if wanted && !lesson}

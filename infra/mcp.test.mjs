@@ -119,6 +119,18 @@ test('a remote MCP client proposes a lesson for a signed-in learner and can be d
   assert.deepEqual(await (await browser(path)).json(), { draft: null })
   assert.deepEqual((await draft(client, proposal)).structuredContent, sentToGlean.structuredContent)
   assert.deepEqual(await (await browser('drafts')).json(), { drafts: [] })
+  // Exercise the advertised upper bound with an oral routine, preserving
+  // order and accents exactly even without a written answer on any step.
+  const steps = Array.from({ length: 100 }, (_, i) => ({
+    cue: 'Step ' + (i + 1), note: 'Ask about a, á and a\u0301.',
+  }))
+  const routine = await draft(modern, { ...proposal, title: 'Another session', level: 'routines', entries: steps })
+  assert.equal(routine.structuredContent.count, steps.length)
+  const pending = 'drafts/' + new URL(routine.structuredContent.reviewUrl).hash.split('/').at(-1)
+  const { draft: saved } = await (await browser(pending)).json()
+  assert.equal(saved.level, 'routines')
+  assert.deepEqual(saved.entries, steps.map(step => ({ ...step, expression: '' })))
+  assert.equal((await browser(pending + '/discard', {})).status, 200)
   const { connections } = await (await browser('connections')).json()
   assert.equal(connections.length, 1)
   assert.equal((await browser('connections/' + connections[0].id + '/revoke', {})).status, 200)

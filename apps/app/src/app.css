@@ -120,7 +120,7 @@ summary { cursor: pointer; }
 }
 
 /* Screens with a bar along the bottom that isn't a dock. */
-:root:has(.practice) { --floor: 100px; }
+:root:has(.practice, .reviewing) { --floor: 100px; }
 @media (max-width: 699px) { :root:has(.tabs) { --floor: calc(84px + max(14px, env(safe-area-inset-bottom))); } }
 
 /* A control in a dock: a glyph with its name under it. */

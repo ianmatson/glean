@@ -35,6 +35,14 @@ npx wrangler d1 migrations apply glean-accounts --remote -c infra/app.jsonc
 
 Rolling back a Worker leaves D1 and local libraries intact. The pre-account app opens the original `glean` database without checking ownership. It cannot open the new account-specific libraries. For a sign-in outage, prefer a fix that preserves the account boundary. Before any manual rollback to that older version, account for who has access to shared devices. Never clear a learner’s browser data as a recovery step. A real inbox delivery check requires a recipient who requested a code.
 
+## MCP and the draft inbox
+
+Apply the additive migrations `0003_oauth.sql` and `0004_lesson_drafts.sql` together before deploying the connection screens. A rollback to the previous Worker leaves the new tables unused. No new service credentials or hosted model are needed.
+
+[The integration test](../infra/mcp.test.mjs) runs the official MCP client against a disposable Worker. It registers a loopback callback, simulates a browser's approval, exchanges a code and sends a lesson using both supported protocol generations. No external chat account or real mailbox is involved. Run it with `node --test infra/mcp.test.mjs` after building the app and API.
+
+Production checks cover both discovery paths, the OAuth challenge at the MCP URL and signed-out denial for drafts and connections. They never register clients, create drafts or authorize a connection. To diagnose a hosted connection, start with [setup](assistants.md). Verify the callback and public-client registration settings. Keep tokens, browser cookies, consent links and client content out of logs and reports.
+
 ## Private media
 
 Provision the Standard R2 bucket before the first sync release. Only the app Worker needs this binding. Keep the public development URL off and the custom domain list empty. The migration `0002_sync.sql` adds the revision, receipt and block tables to the existing database.

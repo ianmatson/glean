@@ -7,9 +7,9 @@ Glean helps a learner prepare material, work with a speaker and practice private
 | Hostname | Build input | Responsibility |
 | --- | --- | --- |
 | `glean.ianm.app` | `apps/marketing/dist` | Public site with a link to the learning app |
-| `app.glean.ianm.app` | `apps/app/dist` and the compiled `apps/api/dist/index.js` | Email sign-in, account-scoped library sync, offline lessons, review and the same-origin API under `/api` |
+| `app.glean.ianm.app` | `apps/app/dist` and the compiled `apps/api/dist/index.js` | Email sign-in, account-scoped library sync, offline lessons, review, a private draft inbox and the API under `/api` |
 
-Each [Workers Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#certificates) has its own build and exact hostname. The nested app hostname receives its own certificate when connected. The marketing site has no API or lesson data bindings. An API request goes to Hono before any app navigation fallback.
+Each [Workers Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#certificates) has its own build and exact hostname. The nested app hostname receives its own certificate when connected. The marketing site has no API or lesson data bindings. API requests and OAuth discovery under `/.well-known/oauth-*` go to Hono before the app navigation fallback. The service worker skips both paths. The public [agent guide](../apps/app/public/llms.txt) contains only the tool contract and suggested prompts.
 
 ## Accounts and local libraries
 
@@ -62,6 +62,26 @@ The [sync engine](../apps/app/src/lib/sync-engine.ts) reads only committed langu
 
 The pilot allows 5 GiB of committed objects per account, up to 24,000 media blocks, 256 MiB per file, a 32 MiB uncompressed manifest and 256 publishing browser IDs. D1 reservations cap staged plus live data at 5.5 GiB and 30,000 blocks. Large replacements near the limit can require a separate deletion pass. Preserve and check a backup before freeing space. See [release operations](releases.md) for deployment and cleanup.
 
+## Chat connections
+
+[Setup and examples](assistants.md) · [Tool](../apps/api/src/mcp.ts) · [Authorization](../apps/api/src/oauth.ts) · [Inbox](../apps/api/src/drafts.ts)
+
+A learner can work with a chat app of their choice and send just a proposed set to Glean. No model runs on Glean's servers. The [MCP SDK](https://ts.sdk.modelcontextprotocol.io/v2/serving/http) handles Streamable HTTP at `/api/mcp`. The only tool is `draft_lesson`. The three optional prompt templates operate on content the learner supplied in chat. A client without prompt support can call the tool directly.
+
+### What a connection can do
+
+Glean publishes [OAuth resource and authorization server metadata](https://modelcontextprotocol.io/specification/latest/basic/authorization). A public client registers an exact callback for ChatGPT, Claude or a local app on a loopback port. Glean checks the callback against the registration and derives its label from the destination. It never fetches third-party client metadata. The browser must present the original request cookie, a verified session and an explicit decision within ten minutes. The authorization code lasts two minutes. Token exchange binds the S256 verifier, issuer, client and MCP resource. The sole scope is `lessons:draft`.
+
+D1 stores hashes of the opaque credentials. Access lasts up to an hour. Clients registered for refresh can rotate a refresh token within 30 days, for at most 180 days from approval. Reuse revokes the connection. A sign-out ends that browser session. Disconnecting in Settings ends the external grant.
+
+The server requires an access token on every MCP POST. It returns a review URL and count for a proposal. There is no tool to read the library, inspect approval status, accept drafts, mark a speaker check, or receive an identity. The URL alone grants no access. Inbox and consent actions require the Glean browser session. OAuth access does not confer permission to share or train on any recording.
+
+### From a proposal to a lesson
+
+An account can have 25 pending drafts with 1–100 entries apiece. A normalized payload fingerprint within that account makes retries return the same link. A draft expires seven days after creation. Listing drafts or sending another clears expired rows. Discard removes the draft. Successful acknowledgement erases the proposed text and leaves a receipt until expiry. The account can have up to 500 pending drafts and receipts combined.
+
+Review happens in the app. Duplicate suggestions compare cues and expressions on the device and preserve meaningful accents. A learner can keep homonyms. The destination, edits and duplicate matches never go to the assistant. Work in progress stays in the browser tab. On approval a 90-second claim prevents competing saves. One IndexedDB transaction writes the lesson and its items, including a new language if needed. Stable keys protect edits on retry. A failed local save releases the claim, and an interrupted claim times out. If the final acknowledgement was lost, reopening the review or inbox can finish it once the claim expires. Accepted lessons follow normal backup, sync, offline and speaker-check rules.
+
 ## Design for later reuse
 
 Treat a project as a boundary for access and reuse. A language has a stable identity, with optional catalog references, private aliases and a working spelling. UI, study, helper and translation languages are independent choices. No fixed pivot language is required.
@@ -76,7 +96,6 @@ These are activities within one library. Track practice per learner. Persist the
 
 - **Import an Immerse library.** Check a sample export for lesson order, text and links to original recordings and photos. Preview missing or ambiguous matches before importing. Repeating the import should leave existing lessons and recordings intact without creating duplicates.
 - **Practice with the original audio.** Let a learner select a phrase in a story and practice that excerpt as a word or routine step. Keep a link back to the full recording.
-- **Create a lesson from chat (MCP plugin).** Build a Model Context Protocol server so a learner can give ChatGPT notes, a transcript or a word list and ask it to create a set directly in Glean. Start with permission to create one lesson in the chosen language after the learner reviews the entries. A retry must not duplicate the lesson. Keep suggestions unverified and existing recordings private. With separate permission, a later version could check which words are missing from the library.
 - Package the shared app for mobile with Capacitor. Validate native recording interruptions, local files, SQLite and restore on an iPad before a field rollout.
 - Add project membership and explicit reuse permissions before sharing or processing another person’s library. Account sync by itself grants neither permission.
 - Queue only permitted processing. A first experiment can find other occurrences of a marked sound in a different recording. Evaluate on held-out stories, keep outputs traceable and let the learner confirm matches.

@@ -12,7 +12,7 @@
 
 <header class="wrap">
   <a class="mark" href="#/" aria-label="Glean, your lessons"><Wordmark width={92} /></a>
-  {#if bare}<a class="btn small" href="#/">Back</a>{:else}
+  {#if bare}<a class="btn small" href={at === 'connections' ? '#/settings' : '#/'}>Back</a>{:else}
   {#if at !== 'settings'}<SyncStatus />{/if}
   <nav class="tabs" aria-label="Main">
     <a href="#/" aria-current={at === 'home' ? 'page' : undefined}><Glyph name="table" size={22} /><span>Lessons</span></a>
