@@ -17,7 +17,7 @@ const speaking = (page: Page) => page.locator('.disc.on, .speaking'); // the dis
 const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'That sound didn’t load. Press it again.' });
 
 /** A finger where there is a touch screen, a mouse where there isn't. */
-const press = (target: Locator, options?: { trial: boolean }) => (test.info().project.use.hasTouch ? target.tap(options) : target.click(options));
+const press = (target: Locator) => (test.info().project.use.hasTouch ? target.tap() : target.click());
 
 /** Waits until nothing on the page is still moving into place. */
 const settled = (page: Page) => page.evaluate(async () => { await Promise.allSettled(document.getAnimations().map(({ finished }) => finished)); });
@@ -95,7 +95,7 @@ async function readsAtOnce(page: Page) {
   for (const name of ['Start a lesson', 'Try a sample lesson']) {
     const link = page.getByRole('link', { name }).first();
     await expect(link).toBeInViewport({ ratio: 1 });
-    await press(link, { trial: true }); // nothing lies over it
+    await link.click({ trial: true }); // nothing lies over it
   }
 }
 
@@ -136,21 +136,29 @@ const geometry = (page: Page) => page.evaluate(() => {
   });
 });
 
-/** Changes the height left for the page and nothing else, as a toolbar does. The screen stays the size it is. */
+/** Changes the height left for the page, as a toolbar does. In Chrome the screen stays the size it is.
+    In WebKit it is resized as well, so this makes sure the page still takes it for the same kind of device. */
 async function toolbar(page: Page) {
   const { width } = page.viewportSize()!;
-  const screen = await page.evaluate(() => ({ screenWidth: window.screen.width, screenHeight: window.screen.height }));
-  const browser = await page.context().newCDPSession(page);
+  const device = () => page.evaluate(() => ['(pointer: coarse)', '(max-device-width: 500px), (max-device-height: 500px)'].map((query) => matchMedia(query).matches));
+  const before = await device();
+  expect(before[0], 'a touch screen').toBe(true);
+  let resize = (height: number): Promise<unknown> => page.setViewportSize({ width, height });
+  if (page.context().browser()!.browserType().name() === 'chromium') {
+    const screen = await page.evaluate(() => ({ screenWidth: window.screen.width, screenHeight: window.screen.height }));
+    const browser = await page.context().newCDPSession(page);
+    resize = (height) => browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true, ...screen });
+  }
   return async (height: number) => {
-    await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true, ...screen });
-    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(height);
+    await resize(height);
+    await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height]);
+    if (width >= 560) expect(await device(), 'the same kind of device').toEqual(before); // narrower than this, only a phone held upright
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
 }
 
 // Each height is listed with the toolbar out, on its way and gone.
 test.describe('as a browser’s toolbar comes and goes', () => {
-  test.skip(({ browserName }) => browserName !== 'chromium', 'only Chrome can change the page’s height apart from the screen’s');
   test.use({ isMobile: true, hasTouch: true });
 
   for (const [device, width, heights, screen] of [
@@ -208,13 +216,15 @@ test.describe('as a browser’s toolbar comes and goes', () => {
   // No shape is safe to rely on: a toolbar, a keyboard or a split screen can leave any height at all.
   for (const width of [320, 360, 480, 600, 640, 720, 768, 834, 900, 1024, 1180, 1366]) {
     test.describe(`${width}px wide`, () => {
-      test.use({ viewport: { width, height: 300 }, contextOptions: { screen: { width, height: 1400 } } });
-      test('looks the same at any height, with the pictures to press on the tablet in the photograph', async ({ page }) => {
+      test.use({ viewport: { width, height: 540 }, contextOptions: { screen: { width, height: 1400 } } });
+      test('looks the same at any height, with the pictures to press on the tablet in the photograph', async ({ page, browserName }) => {
         await page.goto('/');
         await settled(page);
         const setHeight = await toolbar(page);
         const before = await geometry(page);
-        for (const height of [420, 470, 540, 600, 660, 720, 800, 900, 1000, 1200, 1400]) {
+        // WebKit's screen shrinks with the page, and a wide one under 500px tall is a phone on its side.
+        const short = browserName === 'chromium' || width < 560 ? [300, 420, 470] : [];
+        for (const height of [...short, 600, 660, 720, 800, 900, 1000, 1200, 1400, 540]) {
           await setHeight(height);
           expect(await geometry(page), `${width} by ${height}`).toEqual(before);
         }
@@ -236,21 +246,24 @@ test.describe('as a browser’s toolbar comes and goes', () => {
   }
 });
 
-test('in a window on a computer, the first screen and the pictures still fit the height there is', async ({ page }) => {
-  const sizes: number[][] = [];
-  for (const height of [640, 900]) {
-    await page.setViewportSize({ width: 1440, height });
-    await page.goto('/');
-    await settled(page);
-    await readsAtOnce(page);
-    for (const group of [table(page), practice(page)]) {
-      await group.evaluate((node) => node.scrollIntoView({ block: 'center' }));
-      await expect(group).toBeInViewport({ ratio: 1 });
+test.describe('with a mouse', () => {
+  test.use({ isMobile: false, hasTouch: false });
+  test('in a window on a computer, the first screen and the pictures still fit the height there is', async ({ page }) => {
+    const sizes: number[][] = [];
+    for (const height of [640, 900]) {
+      await page.setViewportSize({ width: 1440, height });
+      await page.goto('/');
+      await settled(page);
+      await readsAtOnce(page);
+      for (const group of [table(page), practice(page)]) {
+        await group.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await expect(group).toBeInViewport({ ratio: 1 });
+      }
+      sizes.push([(await table(page).boundingBox())!.height, (await practice(page).boundingBox())!.height]);
     }
-    sizes.push([(await table(page).boundingBox())!.height, (await practice(page).boundingBox())!.height]);
-  }
-  expect(sizes[1]![0]).toBeGreaterThan(sizes[0]![0]!);
-  expect(sizes[1]![1]).toBeGreaterThan(sizes[0]![1]!);
+    expect(sizes[1]![0]).toBeGreaterThan(sizes[0]![0]!);
+    expect(sizes[1]![1]).toBeGreaterThan(sizes[0]![1]!);
+  });
 });
 
 test('voices load and play only when pressed, one at a time, and nothing is stored', async ({ page }) => {
