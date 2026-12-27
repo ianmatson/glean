@@ -10,7 +10,7 @@ export const sites = {
 
 // Use the exact files from the tested build. A generic 200 could be the old
 // release, an SPA fallback instead of a sound, or a Cloudflare error page.
-export async function verifySite(site, get) {
+export async function verifySite(site, get, headerOrigin = sites[site]) {
   const dist = 'apps/' + site + '/dist'
   const entries = await readdir(dist, { recursive: true, withFileTypes: true })
   const assets = entries
@@ -47,6 +47,29 @@ export async function verifySite(site, get) {
     assert.equal(sync.status, 401, 'Sync must require a session')
     assert.equal(sync.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await sync.json(), { error: 'signed_out' })
+    // Discovery is outside /api. The SPA fallback must never swallow it.
+    const issuer = await get('/.well-known/oauth-authorization-server')
+    assert.equal(issuer.status, 200)
+    const metadata = await issuer.json()
+    assert.equal(metadata.issuer, sites.app)
+    assert.ok(metadata.code_challenge_methods_supported.includes('S256'))
+    const resource = '/.well-known/oauth-protected-resource/api/mcp'
+    const protectedResource = await get(resource)
+    assert.equal(protectedResource.status, 200)
+    const access = await protectedResource.json()
+    assert.equal(access.resource, sites.app + '/api/mcp')
+    assert.deepEqual(access.scopes_supported, ['lessons:draft'])
+    const challenge = await get('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    assert.equal(challenge.status, 401)
+    assert.equal(challenge.headers.get('www-authenticate'), 'Bearer resource_metadata="' + headerOrigin + resource + '", scope="lessons:draft"')
+    assert.equal(challenge.headers.get('cache-control'), 'no-store')
+    await challenge.body?.cancel()
+    for (const path of ['/api/drafts', '/api/connections']) {
+      const privatePage = await get(path)
+      assert.equal(privatePage.status, 401)
+      assert.equal(privatePage.headers.get('cache-control'), 'no-store')
+      await privatePage.body?.cancel()
+    }
     const missing = await get('/api/missing')
     assert.equal(missing.status, 404)
     assert.deepEqual(await missing.json(), { error: 'not_found' })

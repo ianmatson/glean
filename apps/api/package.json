@@ -11,7 +11,9 @@
     "build": "wrangler deploy --dry-run --outdir dist --config wrangler.jsonc"
   },
   "dependencies": {
-    "hono": "^5.0.6"
+    "@modelcontextprotocol/server": "2.6.0",
+    "hono": "^5.0.6",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

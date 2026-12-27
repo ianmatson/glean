@@ -40,7 +40,8 @@ async function localWorker(t, workspace) {
   const microphone = workspace === 'app' ? 'microphone=(self)' : 'microphone=()'
   assert.ok(permissions?.includes(microphone), hostname + ' must set ' + microphone)
   await root.body?.cancel()
-  await verifySite(workspace, get)
+  // Wrangler rewrites the public origin in response headers to the loopback server.
+  await verifySite(workspace, get, new URL(origin).origin)
   return get
 }
 
