@@ -11,10 +11,11 @@ export async function isolatedApp(t) {
   const path = resolve('infra/app.jsonc')
   const config = JSON.parse(await readFile(path, 'utf8'))
   const local = JSON.parse(await readFile('apps/api/wrangler.jsonc', 'utf8'))
-  for (const key of ['send_email', 'ratelimits']) assert.deepEqual(config[key], local[key])
+  for (const key of ['send_email', 'ratelimits', 'r2_buckets']) assert.deepEqual(config[key], local[key])
   const [db] = config.d1_databases
   assert.equal(db.database_id, local.d1_databases[0].database_id)
   assert.deepEqual(config.send_email, [{ name: 'EMAIL', allowed_sender_addresses: ['signin@glean.ianm.app'] }])
+  assert.deepEqual(config.r2_buckets, [{ binding: 'LIBRARY', bucket_name: 'glean-private-library' }])
   assert.equal(db.remote, undefined)
   config.main = resolve(dirname(path), config.main)
   config.assets.directory = resolve(dirname(path), config.assets.directory)

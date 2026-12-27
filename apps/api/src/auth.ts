@@ -1,4 +1,4 @@
-import type { D1Database, RateLimit, SendEmail } from '@cloudflare/workers-types'
+import type { D1Database, R2Bucket, RateLimit, SendEmail } from '@cloudflare/workers-types'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
@@ -7,7 +7,10 @@ import {
   sessionLifetime, signIn, signOut, verifyCode,
 } from './accounts.ts'
 
-export type Env = { Bindings: { ACCOUNTS: D1Database; EMAIL: SendEmail; AUTH_LIMIT: RateLimit } }
+export type Env = {
+  Bindings: { ACCOUNTS: D1Database; EMAIL: SendEmail; AUTH_LIMIT: RateLimit; LIBRARY: R2Bucket; SYNC_LIMIT: RateLimit }
+  Variables: { account: string }
+}
 type AuthContext = Context<Env>
 type CookieName = 'glean-session' | 'glean-code'
 
@@ -43,26 +46,33 @@ function address(input: unknown) {
   return email
 }
 
-async function body(c: AuthContext): Promise<Record<string, unknown>> {
+export async function body(c: AuthContext): Promise<Record<string, unknown>> {
   const value: unknown = await c.req.json().catch(() => null)
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-function limited(c: AuthContext, retryAfter: number) {
+export function limited(c: AuthContext, retryAfter: number) {
   c.header('Retry-After', String(retryAfter))
   return c.json({ error: 'rate_limited', retryAfter }, 429)
 }
 
-auth.use('*', async (c, next) => {
+export function sameOrigin(c: AuthContext) {
   const { origin, hostname, protocol } = new URL(c.req.url)
   const local = protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
   const caller = c.req.header('Origin')
   const site = c.req.header('Sec-Fetch-Site')
-  if ((!local && origin !== production) || (caller && caller !== origin) || (site && site !== 'same-origin' && site !== 'none')) {
-    return c.json({ error: 'forbidden' }, 403)
-  }
+  const read = c.req.method === 'GET' || c.req.method === 'HEAD'
+  return (local || origin === production) && (caller === origin || (read && caller === undefined))
+    && (!site || site === 'same-origin' || site === 'none')
+}
+
+export function sessionToken(c: AuthContext) {
+  return token(c, 'glean-session')
+}
+
+auth.use('*', async (c, next) => {
+  if (!sameOrigin(c)) return c.json({ error: 'forbidden' }, 403)
   if (c.req.method === 'POST') {
-    if (caller !== origin) return c.json({ error: 'forbidden' }, 403)
     if (c.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
       return c.json({ error: 'invalid_request' }, 415)
     }
@@ -79,7 +89,7 @@ auth.use('*', bodyLimit({
 }))
 
 auth.get('/session', async c => {
-  const session = token(c, 'glean-session')
+  const session = sessionToken(c)
   const account = session ? await currentAccount(c.env.ACCOUNTS, session) : null
   return c.json({ account })
 })
@@ -117,7 +127,7 @@ auth.post('/verify', async c => {
     || !await verifyCode(c.env.ACCOUNTS, email, browser, code)) {
     return c.json({ error: 'invalid_code' }, 400)
   }
-  const { token: session, account } = await signIn(c.env.ACCOUNTS, email, token(c, 'glean-session'))
+  const { token: session, account } = await signIn(c.env.ACCOUNTS, email, sessionToken(c))
   cookie(c, 'glean-code', '', 0)
   cookie(c, 'glean-session', session, sessionLifetime)
   return c.json({ account })
@@ -126,7 +136,7 @@ auth.post('/verify', async c => {
 auth.post('/logout', async c => {
   const { accountId } = await body(c)
   if (typeof accountId !== 'string' || !accountId) return c.json({ error: 'invalid_request' }, 400)
-  const session = token(c, 'glean-session')
+  const session = sessionToken(c)
   if (session && await signOut(c.env.ACCOUNTS, session, accountId)) {
     cookie(c, 'glean-session', '', 0)
     cookie(c, 'glean-code', '', 0)

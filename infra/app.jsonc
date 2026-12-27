@@ -8,8 +8,12 @@
     "database_id": "1cbbacbe-461c-4e13-8734-14dbbcbd2950",
     "migrations_dir": "../apps/api/migrations"
   }],
+  "r2_buckets": [{ "binding": "LIBRARY", "bucket_name": "glean-private-library" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["signin@glean.ianm.app"] }],
-  "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "8431297", "simple": { "limit": 15, "period": 60 } }],
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "8431297", "simple": { "limit": 15, "period": 60 } },
+    { "name": "SYNC_LIMIT", "namespace_id": "8431298", "simple": { "limit": 3600, "period": 60 } }
+  ],
   "main": "../apps/api/dist/index.js",
   "no_bundle": true,
   "workers_dev": false,

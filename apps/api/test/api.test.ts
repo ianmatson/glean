@@ -18,7 +18,7 @@ test('a missing API route cannot return the single-page app', async () => {
   assert.deepEqual(await response.json(), { error: 'not_found' })
 })
 
-test('no upload endpoints are enabled and errors do not echo input', async () => {
+test('unrecognized writes never consume or echo input', async () => {
   for (const route of ['/api', '/api/recordings', '/api/health']) {
     const request = new Request('https://app.glean.ianm.app' + route, {
       method: 'POST',

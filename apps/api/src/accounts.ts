@@ -120,6 +120,13 @@ export async function signIn(db: D1Database, email: string, previous: string | u
   return { token, account: { id, email } }
 }
 
+// Sync requests only need the opaque owner. Keep the mailbox out of the
+// media path, including the database results returned to the Worker.
+export async function sessionOwner(db: D1Database, token: string) {
+  return db.prepare('SELECT account_id FROM sessions WHERE token_hash = ? AND expires_at > ?')
+    .bind(await digest(token), seconds()).first<string>('account_id')
+}
+
 export async function currentAccount(db: D1Database, token: string) {
   return db.prepare(`
     SELECT accounts.id, accounts.email FROM sessions

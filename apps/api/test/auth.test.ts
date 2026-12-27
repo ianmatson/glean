@@ -29,6 +29,8 @@ before(async () => {
   }
   env = {
     ACCOUNTS: db,
+    LIBRARY: proxy.env.LIBRARY,
+    SYNC_LIMIT: proxy.env.SYNC_LIMIT,
     AUTH_LIMIT: { async limit() { return { success: true } } },
     EMAIL: {
       async send(message) {
