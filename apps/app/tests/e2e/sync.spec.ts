@@ -144,7 +144,7 @@ test('a session that ended while syncing picks up again after signing in', async
 
 test.describe('on a small phone', () => {
   test.beforeEach(async ({ page }, { project }) => {
-    test.skip(project.name !== 'phone');
+    test.skip(project.name !== 'phone', 'Only a phone is ever this small.');
     await page.setViewportSize({ width: 320, height: 454 });
   });
 
@@ -175,7 +175,8 @@ test.describe('on a small phone', () => {
         };
       });
       cloud.refuses = status;
-      if (!status) await page.goto('/').then(() => page.evaluate(() => sessionStorage.setItem('full', 'yes')));
+      await page.goto('/');
+      if (!status) await page.evaluate(() => sessionStorage.setItem('full', 'yes'));
       await syncing(page);
       await is(page, name);
       await expect(state(page)).toContainText(says);
