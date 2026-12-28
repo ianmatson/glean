@@ -34,13 +34,18 @@ test('going back while lessons are being added asks first, and cancelling leaves
   page.on('pageerror', (error) => problems.push(error.stack ?? String(error)));
   // Ana is signed in, and nothing syncs.
   await page.route('**/api/**', (route) => (route.request().url().endsWith('/api/auth/session') ? route.fulfill({ json: { account: ANA } }) : route.fulfill({ status: 503, json: { error: 'unavailable' } })));
-  // Every recording after the first waits here, so the import is always halfway.
+  // Once the first recording is stored, nothing more is read from the ZIP, so the import is always halfway.
   await page.addInitScript(() => {
     const held = Object.assign(window, { held: true });
+    const { add } = IDBObjectStore.prototype;
     const read = Blob.prototype.arrayBuffer;
-    let sounds = 0;
+    let stored = false;
+    IDBObjectStore.prototype.add = function (...row) {
+      stored ||= this.name === 'blobs';
+      return add.apply(this, row);
+    };
     Blob.prototype.arrayBuffer = async function () {
-      if (this.type.startsWith('audio/') && ++sounds > 1) while (held.held) await new Promise((resolve) => setTimeout(resolve, 10));
+      while (stored && held.held) await new Promise((resolve) => setTimeout(resolve, 10));
       return read.call(this);
     };
   });

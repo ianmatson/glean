@@ -1,9 +1,9 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { current, readOne, type Change } from './db';
+import { current, readOne, withMediaLock, type Change } from './db';
 import { checkSize, openLarge, packLarge, type Archive, type Entry } from './large-backup';
 import { IMAGE_TYPE } from './files';
 import { newId, type Library } from './library.svelte';
-import { bad, BackupError, checkBackup, LIMITS, sha256, type Backup, type Raw, type Rows } from './library-format';
+import { references, bad, BackupError, checkBackup, LIMITS, sha256, type Backup, type Raw, type Rows } from './library-format';
 import { mergeAttempts } from './recall-history';
 import type { Clip, Item, MediaRef } from './types';
 
@@ -39,11 +39,6 @@ function select(library: Rows, lessonId?: string): Rows {
   const lessons = chosen.map((lesson) => ({ ...lesson, table: [...new Set(lesson.table)].filter((id) => homes.get(id) === lesson.id) }));
 
   return { languages, lessons, items, clips };
-}
-
-function references({ lessons, items, clips }: Rows) {
-  return [...lessons.flatMap((lesson) => lesson.photos ?? []), ...items.map((item) => item.image), ...clips.map((clip) => clip.media)]
-    .flatMap(ref => ref?.kind === 'blob' ? [ref.id] : []);
 }
 
 async function* filesIn(rows: Rows, read: typeof readOne) {
@@ -175,8 +170,6 @@ async function discardStaged(ids: string[]) {
   await store.commit(changes, true, version);
 }
 
-let stagingTail = Promise.resolve();
-
 /** Hold sync's account lock until publication or cleanup. Otherwise another
  * tab could mistake incoming pictures and recordings for abandoned downloads. */
 export async function withStagedMedia<T>(save: (staged: string[]) => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -192,13 +185,7 @@ export async function withStagedMedia<T>(save: (staged: string[]) => Promise<T>,
       throw error;
     }
   };
-  const locks = globalThis.navigator?.locks;
-  if (locks) return locks.request(current().name + '-sync', { signal }, run);
-  // Without Web Locks a second attempt can get into Library.write while the
-  // first is still deleting its incoming files. Keep cleanup in the queue.
-  const result = stagingTail.then(run);
-  stagingTail = result.then(() => {}, () => {});
-  return result;
+  return withMediaLock(run, signal);
 }
 
 /**

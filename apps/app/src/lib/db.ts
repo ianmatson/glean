@@ -13,12 +13,14 @@ export type StoreName = keyof Stores;
 
 type Schema = DBSchema & { [K in StoreName]: { key: string; value: Stores[K] } };
 
-export type Change = { [K in StoreName]: { store: K; put: Stores[K] } | { store: K; remove: string } }[StoreName];
+type ChangeFor<K extends StoreName> = { store: K } & ({ put: Stores[K] } | { remove: string });
+export type Change = { [K in StoreName]: ChangeFor<K> & (K extends 'meta' ? { expect?: string } : unknown) }[StoreName];
 
 const STORES: StoreName[] = ['languages', 'lessons', 'items', 'clips', 'blobs', 'meta'];
 
 /** The library from before there were accounts. Whoever takes it on goes on using it right where it is. */
 export const FIRST = 'glean';
+export const IMPORT_FILE = 'immerse-file:';
 export const SYNC_ENABLED = 'cloud-enabled';
 /** Everyone else has one of their own, named after an id that says nothing about them. */
 export const libraryOf = (account: string) => `glean-${account}`;
@@ -73,12 +75,22 @@ export class Store {
 
   /** Incoming bytes are durable before the rows that refer to them. A crash
    * leaves an unreferenced file that a retry can reuse, never a broken row. */
-  async stage(blob: StoredBlob, parts: string[]) {
+  async stage(blob: StoredBlob, parts: string[], job?: {
+    owner: Stores['meta']; marker: string; checkpoint?: Stores['meta'];
+  }) {
     const tx = (await this.#db()).transaction(['blobs', 'meta'], 'readwrite', { durability: 'strict' });
+    // A second tab may have resumed or discarded this job on browsers
+    // without Web Locks. Never add a file to an obsolete checkpoint.
+    const meta = tx.objectStore('meta');
+    if (job && (await meta.get(job.owner.id))?.value !== job.owner.value) {
+      await tx.done;
+      throw new Changed();
+    }
     if (!(await tx.objectStore('blobs').getKey(blob.id))) {
       tx.objectStore('blobs').add(blob).catch(() => {}); // tx.done reports quota errors
       for (const part of parts) tx.objectStore('blobs').delete('part:' + part).catch(() => {});
-      tx.objectStore('meta').put({ id: 'incoming:' + blob.id, value: true }).catch(() => {});
+      meta.put(job ? { id: job.marker, value: blob.data.byteLength } : { id: 'incoming:' + blob.id, value: true }).catch(() => {});
+      if (job?.checkpoint) meta.put(job.checkpoint).catch(() => {});
     } else {
       await tx.done;
       throw new Changed();
@@ -112,6 +124,12 @@ export class Store {
     const tx = (await this.#db()).transaction([...stores], 'readwrite', { durability: lasting ? 'strict' : 'default' });
     try {
       if (expected !== undefined && ((await tx.objectStore('meta').get('write-id'))?.value ?? '') !== expected) throw new Changed();
+      for (const change of changes) {
+        if (change.store === 'meta' && 'expect' in change) {
+          const id = 'put' in change ? change.put.id : change.remove;
+          if ((await tx.objectStore('meta').get(id))?.value !== change.expect) throw new Changed();
+        }
+      }
       if (listed || modifiesMedia) tx.objectStore('meta').put({ id: 'write-id', value: stamp ?? crypto.randomUUID() }).catch(() => {});
       for (const change of changes) {
         if (change.store === 'blobs') {
@@ -178,3 +196,15 @@ export const readRows = () => current().rows();
 export const readAll = async <K extends StoreName>(store: K) => current().all(store);
 export const readOne = async <K extends StoreName>(store: K, id: string) => current().one(store, id);
 export const commit = async (changes: Change[], lasting = false) => current().commit(changes, lasting);
+
+let stagingTail = Promise.resolve();
+
+/** Share sync's account lock through publication or cleanup. The fallback
+ * serializes this tab's retries on browsers without Web Locks. */
+export function withMediaLock<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (locks) return locks.request(current().name + '-sync', { signal }, run);
+  const result = stagingTail.then(run);
+  stagingTail = result.then(() => {}, () => {});
+  return result;
+}

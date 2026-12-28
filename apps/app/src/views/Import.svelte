@@ -8,6 +8,7 @@
   import { languagesInOrder } from '../lib/current.svelte';
   import { alreadyImported, importImmerse, inspectImmerse, type ImmerseLesson, type ImmersePreview } from '../lib/immerse';
   import { immerseCopy as copy } from '../lib/immerse-copy';
+  import { discardImport, pendingImport, type PendingImport } from '../lib/immerse-recovery';
   import { library } from '../lib/library.svelte';
   import { notice } from '../lib/notice.svelte';
   import { prefs } from '../lib/prefs.svelte';
@@ -15,9 +16,14 @@
   import { LEVELS, type Level } from '../lib/types';
 
   /** Lessons from another app's export. Nothing is saved until someone has seen what's in it and says so. */
-  let stage = $state<'pick' | 'reading' | 'preview' | 'saving'>('pick');
+  let stage = $state<'pick' | 'reading' | 'preview' | 'saving' | 'discarding'>('pick');
   let preview = $state.raw<ImmersePreview | null>(null);
   let problem = $state('');
+  /** An import that was cut off, as when a phone closes the page. No other can start until it's finished or discarded. */
+  let pending = $state.raw<PendingImport | null>(null);
+  /** Whether that's known yet. */
+  let looked = $state(false);
+  let discarding = $state(false);
   /** A language's id, `new`, or nothing while it's still to be chosen. */
   let where = $state('');
   let name = $state('');
@@ -38,6 +44,9 @@
   let owner: string | null = null;
   let work: AbortController | null = null;
   let gone = false;
+  /** Whose unfinished import was asked for, and how many times. Only the latest answer counts. */
+  let asked: string | null | undefined;
+  let looks = 0;
   /** The extra place in the tab's history is being given back. */
   let returning = false;
 
@@ -50,6 +59,13 @@
   const chosen = $derived(lessons.filter(({ id }) => !here.has(id) && !left.has(id)));
   const levels = $derived(LEVELS.map(({ id, name }) => ({ id, name, all: lessons.filter((lesson) => lesson.level === id) })).filter(({ all }) => all.length));
 
+  /** Where the unfinished import was going. A new language has a name but isn't here yet, and one that was here may be gone. */
+  const into = $derived.by(() => {
+    if (!pending) return '';
+    const { destination } = pending;
+    return 'newLanguage' in destination ? destination.newLanguage : (languages.find(({ id }) => id === destination.languageId)?.name ?? '');
+  });
+
   type Count = 'recordings' | 'images' | 'transcripts' | 'missingRecordings' | 'missingImages' | 'ambiguous';
   const total = (count: Count) => lessons.reduce((sum, lesson) => sum + (count === 'missingImages' && lesson.level !== 'words' ? 0 : lesson[count]), 0);
   const holds = (count: (what: Count) => number) => (['recordings', 'images', 'transcripts'] as const).flatMap((what) => (count(what) ? copy[what](count(what)) : []));
@@ -60,7 +76,7 @@
   const finishing = $derived(stage === 'saving' && progress.total > 0 && progress.done >= progress.total);
   const known = $derived(stage === 'saving' && !stopping && progress.total > 0);
   const part = $derived(known ? Math.min(1, progress.done / progress.total) : 0);
-  const doing = $derived(stage === 'reading' ? copy.reading : stage === 'pick' ? copy.title : finishing ? copy.finishing : stopping ? copy.stopping : known ? copy.saving : copy.preparing);
+  const doing = $derived(stage === 'reading' ? copy.reading : stage === 'discarding' ? copy.discarding : stage !== 'saving' ? (pending ? copy.resumeTitle : copy.title) : finishing ? copy.finishing : stopping ? copy.stopping : known ? copy.saving : copy.preparing);
 
   const hint = $derived(stage === 'reading' ? copy.readingHint : finishing ? copy.finishingHint : stopping ? copy.stoppingHint : known ? copy.savingHint : copy.preparingHint);
 
@@ -100,10 +116,40 @@
     preview = null;
     stage = 'pick';
   }
+  /** Finds out whether an import was cut off. If that can't be told, what was known stays. */
+  async function look() {
+    const mine = ++looks;
+    const found = await pendingImport().catch(() => pending);
+    if (mine !== looks || gone) return;
+    pending = found;
+    looked = true;
+  }
+  /** Another tab may have finished or discarded it while this one was out of sight. */
+  async function returned() {
+    if (document.hidden || !pending || stage !== 'pick') return;
+    await look();
+    if (pending || stage !== 'pick') return;
+    problem = '';
+    discarding = false;
+  }
+  function reset() {
+    clear();
+    void look();
+    void begin();
+  }
+
   // Another person's library may be about to open here.
   $effect(() => {
     const id = account.activeId;
     untrack(() => {
+      if (id !== asked) {
+        asked = id;
+        looks++;
+        pending = null;
+        looked = discarding = false;
+        if (stage === 'discarding') clear();
+        if (id) void look();
+      }
       if (!owner || id === owner) return;
       const saving = stage === 'saving';
       clear();
@@ -151,14 +197,31 @@
       const found = await inspectImmerse(file, mine.signal);
       if (work !== mine) return;
       if (!found.lessons.length) throw new DOMException('', 'DataError');
+      // A few lessons are read as they are. A few hundred start folded away.
+      open = new Set(found.lessons.length <= 12 ? LEVELS.map(({ id }) => id) : []);
+      unnamed = false;
+      if (pending) {
+        const { archive, destination, selected } = pending;
+        const ids = new Set(found.lessons.map(({ id }) => id));
+        const other = found.archive !== archive;
+        if (other || !into || !selected.every((id) => ids.has(id))) {
+          clear();
+          problem = other ? copy.wrongZip : copy.unavailable;
+          return void begin();
+        }
+        // As it was chosen before. It's also what's there to change if this is cancelled.
+        where = 'languageId' in destination ? destination.languageId : 'new';
+        name = into;
+        left = new Set([...ids].filter((id) => !selected.includes(id)));
+        preview = found;
+        stage = 'preview';
+        return void begin();
+      }
       const known = found.language.trim();
       const match = known && languages.find((one) => same(one.name, known));
       where = match ? match.id : known || !languages.length ? 'new' : '';
       name = known;
       left = new Set();
-      // A few lessons are read as they are. A few hundred start folded away.
-      open = new Set(found.lessons.length <= 12 ? LEVELS.map(({ id }) => id) : []);
-      unnamed = false;
       preview = found;
       stage = 'preview';
       void begin();
@@ -171,9 +234,10 @@
   }
 
   async function save() {
-    if (stage !== 'preview' || !preview || !owner || !chosen.length) return;
+    if (stage !== 'preview' || !preview || !owner || !(pending || chosen.length)) return;
     problem = '';
-    if (!language && (where !== 'new' || !name.trim())) {
+    const again = pending;
+    if (!again && !language && (where !== 'new' || !name.trim())) {
       unnamed = true;
       return (where === 'new' ? field : select)?.focus();
     }
@@ -184,9 +248,9 @@
     router.step();
     void begin();
     try {
-      const { languageId, added } = await importImmerse(library, owner, preview, language ? { languageId: language.id } : { newLanguage: name.trim() }, chosen.map(({ id }) => id), mine.signal, (done, total) => {
+      const { languageId, added } = await importImmerse(library, owner, preview, again?.destination ?? (language ? { languageId: language.id } : { newLanguage: name.trim() }), again?.selected ?? chosen.map(({ id }) => id), mine.signal, (done, total) => {
         if (work === mine) progress = { done, total };
-      });
+      }, again?.id);
       // It may have finished just as someone went elsewhere. They're told, and stay where they are.
       if (work !== mine) return void (gone && account.activeId && notice.show(copy.success(added)));
       await unstep();
@@ -199,17 +263,41 @@
     } catch (error) {
       const why = (error as Error)?.name;
       if (work === mine) await unstep();
+      if (work === mine) await look();
       if (work !== mine) return;
-      if (why === 'InvalidStateError' || why === 'DataError') {
+      // What's left to finish may be another tab's.
+      if (why === 'InvalidStateError' || why === 'DataError' || (pending && pending.archive !== preview?.archive)) {
         clear();
-        problem = why === 'DataError' ? copy.invalid : copy.changed;
-        return;
+        problem = why === 'DataError' ? copy.invalid : pending ? copy.unavailable : copy.changed;
+        return void begin();
       }
       work = null;
       stage = 'preview';
       if (why !== 'AbortError') problem = why === 'QuotaExceededError' ? copy.quota : copy.error;
       void begin();
     }
+  }
+
+  async function discard(close: () => void) {
+    if (stage !== 'pick' || !pending) return;
+    const { id } = pending;
+    // Leaving, or another account, calls it off while it's still waiting its turn.
+    const mine = (work = new AbortController());
+    problem = '';
+    stage = 'discarding';
+    close();
+    void begin();
+    const failed = await discardImport(id, mine.signal).then(() => '', (error) => {
+      const why = (error as Error)?.name;
+      return why === 'TimeoutError' ? copy.discardBusy : why === 'InvalidStateError' ? copy.unavailable : copy.discardError;
+    });
+    if (work !== mine) return;
+    await look();
+    if (work !== mine) return;
+    work = null;
+    stage = 'pick';
+    if (pending) problem = failed;
+    void begin();
   }
 
   function bring(some: ImmerseLesson[], on: boolean) {
@@ -226,9 +314,10 @@
 </script>
 
 <svelte:window onbeforeunload={(event) => stage === 'saving' && event.preventDefault()} onpopstate={wentBack} onclickcapture={pressed} />
+<svelte:document onvisibilitychange={returned} />
 
-<main class={['wrap', { reviewed: stage === 'preview' }]}>
-  {#if stage === 'preview' && preview}
+<main class={['wrap', { reviewed: stage === 'preview' && !pending }]}>
+  {#if stage === 'preview' && preview && !pending}
     <header>
       <p class="soft">{copy.title}</p>
       <h1 tabindex="-1" bind:this={heading}>{copy.lessonCount(lessons.length)}</h1>
@@ -309,18 +398,48 @@
       <p class="soft small">{copy.sync}</p>
       <div class="go">
         <p class="small" role="status">{#if chosen.length}<b>{copy.lessonCount(chosen.length)}</b><span class="soft">{size(chosen.reduce((sum, { bytes }) => sum + bytes, 0))}</span>{:else if here.size === lessons.length}<b>{copy.already}</b>{:else}<b>{copy.lessonCount(0)}</b>{/if}</p>
-        <button class="btn quiet" onclick={() => { clear(); void begin(); }}>{copy.cancel}</button>
+        <button class="btn quiet" onclick={reset}>{copy.cancel}</button>
         <button class="btn primary" disabled={!chosen.length} onclick={save}>{copy.import}</button>
       </div>
     </div>
   {:else}
     <div class="alone">
       <h1 tabindex="-1" aria-live="polite" bind:this={heading}>{doing}</h1>
-      {#if stage === 'pick'}
-        <p class="lead">{copy.intro}</p>
-        {#if problem}<p class="problem" role="alert"><TriangleAlert />{problem}</p>{/if}
-        <label class="btn primary choose"><FileArchive />{copy.chooseFile}<input type="file" class="hidden" accept=".zip,application/zip" onchange={(event) => read(event.currentTarget)} /></label>
-      {:else}
+      {#snippet picker(label: string)}
+        <label class="btn primary choose"><FileArchive />{label}<input type="file" class="hidden" accept=".zip,application/zip" onchange={(event) => read(event.currentTarget)} /></label>
+      {/snippet}
+      {#if pending && (stage === 'pick' || stage === 'preview')}
+        {const ready = $derived(stage === 'preview')}
+        {const { done, total, bytes, selected } = $derived(pending)}
+        <!-- Without its language it can only be discarded. -->
+        <p class="lead">{!into ? copy.unavailable : ready ? copy.resumeReady(done, total) : copy.resumeHint(done, total)}</p>
+        {#if problem && (into || problem !== copy.unavailable)}<p class="problem" role="alert"><TriangleAlert />{problem}</p>{/if}
+        <div class="card kept">
+          <p>{#if into}<b dir="auto">{into}</b>{/if}<span class="soft small">{copy.lessonCount(selected.length)}</span></p>
+          {#if total}
+            <div class="far">
+              <div class="track" aria-hidden="true"><span style:scale="{Math.min(1, done / total)} 1"></span></div>
+              <!-- What discarding it would free. -->
+              {#if bytes}<p class="soft small nums">{size(bytes)}</p>{/if}
+            </div>
+          {/if}
+        </div>
+        <div class="ways">
+          {#if ready}
+            <button class="btn primary" disabled={!into} onclick={save}>{copy.resumeImport}</button>
+            <button class="btn quiet" onclick={reset}>{copy.cancel}</button>
+          {:else}
+            {#if into}{@render picker(copy.resumeChoose)}{/if}
+            <button class="btn quiet" onclick={() => (discarding = true)}>{copy.discard}</button>
+          {/if}
+        </div>
+      {:else if stage === 'pick'}
+        {#if looked}
+          <p class="lead">{copy.intro}</p>
+          {#if problem}<p class="problem" role="alert"><TriangleAlert />{problem}</p>{/if}
+          {@render picker(copy.chooseFile)}
+        {/if}
+      {:else if stage !== 'discarding'}
         {#if known}
           <div class="far">
             <div class="track" role="progressbar" aria-label={copy.saving} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(part * 100)} aria-valuetext={copy.progress(progress.done, progress.total)}><span style:scale="{part} 1"></span></div>
@@ -347,6 +466,16 @@
   </Sheet>
 {/if}
 
+{#if discarding && pending}
+  <Sheet title={copy.discardTitle} onclose={() => (discarding = false)}>
+    <p>{copy.discardHint}</p>
+    {#snippet foot(close)}
+      <button class="btn quiet" onclick={() => discard(close)}>{copy.discard}</button>
+      <button class="btn primary" onclick={close}>{copy.keep}</button>
+    {/snippet}
+  </Sheet>
+{/if}
+
 <style>
   main { flex: 1; display: grid; align-content: start; gap: 40px; padding-block: clamp(20px, var(--short) * 0.04, 40px) 64px; }
   .reviewed { padding-bottom: 0; }
@@ -354,6 +483,10 @@
   .lead { max-width: 52ch; color: var(--ink-2); }
   .alone { display: grid; justify-items: start; gap: 18px; width: min(100%, 560px); padding-top: clamp(12px, var(--short) * 0.1, 96px); }
   .alone .btn { margin-top: 8px; }
+  .kept { width: 100%; }
+  .kept p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+  .kept b { font-weight: 550; overflow-wrap: anywhere; }
+  .ways { display: flex; flex-wrap: wrap; gap: 0 8px; width: 100%; }
   .problem { display: flex; gap: 10px; padding: 12px 18px; border-radius: 16px; background: var(--raised); font-weight: 500; }
   .problem :global(svg) { width: 20px; height: 20px; margin-top: calc((1lh - 20px) / 2); }
   .notes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

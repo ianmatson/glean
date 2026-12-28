@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { browsers, errorKind, errors, events, screens, stages } from '../../../packages/telemetry/events.ts'
+import { browsers, errorKind, errors, events, importMedia, importOperations, screens, stages } from '../../../packages/telemetry/events.ts'
 import type { Env } from './auth.ts'
 
 const app = 'https://app.glean.ianm.app'
@@ -10,6 +10,7 @@ const frame = z.strictObject({
   file: z.string().regex(/^(index|immerse-save|immerse-zip)-[\w-]{8}\.js$/),
   line: z.int().positive(), column: z.int().nonnegative(),
 })
+const count = z.int().min(0).max(48_000).optional()
 
 // Reject free text even if a future client accidentally sends it. Never
 // forward a source request, cookie, IP, raw error, URL or library identifier.
@@ -17,7 +18,10 @@ const measurement = z.strictObject({
   visit: z.uuidv4(), event: z.enum(events), screen: z.enum(screens), browser: z.enum(browsers),
   at: z.int().optional(), bundle: z.string().regex(/^[\w-]{8}$/).optional(), attempt: z.int().positive().optional(),
   stage: z.enum(stages).optional(), error: z.enum(errors).optional(),
-  files: z.int().min(0).max(48_000).optional(), lessons: z.int().min(0).max(48_000).optional(),
+  files: count, lessons: count, completed_files: count, reused: count,
+  operation: z.enum(importOperations).optional(), media: z.enum(importMedia).optional(),
+  file_index: z.int().min(1).max(48_000).optional(),
+  bytes: z.int().nonnegative().optional(), source_bytes: z.int().nonnegative().optional(),
   percent: z.int().min(0).max(100).optional(), elapsed_ms: z.int().nonnegative().optional(),
   status: z.int().min(0).max(599).optional(), frames: z.array(frame).max(6).optional(),
 })
@@ -73,7 +77,11 @@ telemetry.post('/', bodyLimit({ maxSize: 2048 }), async c => {
     || (parsed.data.event === '$exception' && (!parsed.data.error || !parsed.data.stage))) {
     return c.body(null, 400)
   }
-  c.executionCtx.waitUntil(capture(c.env, parsed.data).catch(() => console.warn('Glean analytics unavailable')))
+  // Acknowledging a recovered checkpoint lets the client delete its only
+  // copy. Propagate ingestion failures as 503 so it can retry later.
+  const delivery = capture(c.env, parsed.data)
+  if (parsed.data.event === 'immerse_import_interrupted') await delivery
+  else c.executionCtx.waitUntil(delivery.catch(() => console.warn('Glean analytics unavailable')))
   return c.body(null, 204)
 })
 

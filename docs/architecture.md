@@ -50,6 +50,10 @@ Levels 1–3 map to Words, Routines and Stories. Item labels become cues. The fi
 
 The [save step](../apps/app/src/lib/immerse-save.ts) stages media one file at a time under the sync lock, then publishes the selection in one transaction. Lesson IDs derive from the destination language, level, plan and lesson folder. A repeat import skips matching lessons in full, preserving corrections and deleted takes. A renamed source folder counts as a new lesson.
 
+[Import recovery](../apps/app/src/lib/immerse-recovery.ts) stores the original lesson selection, destination and a digest of the ZIP in the account's IndexedDB database. Reselecting a file verifies SHA-256 digests of consecutive 4 MiB slices in order. Glean keeps no second copy of the ZIP. Each saved media file and its size marker commit together. Sync can publish an overlapping file only after checking its content. Unrelated pulls leave the import alone. Publication removes the job and its markers in the same transaction as the lesson rows.
+
+An intentional cancellation or discard rechecks all library references before removing temporary files. On startup, browsers with Web Locks also clean up unpublished media from older builds. Those files predate archive verification, so the old import must start again. On browsers without Web Locks, Glean waits for an explicit resume or discard before treating a saved attempt as interrupted.
+
 ### Recordings and backups
 
 The [recorder](../apps/app/src/lib/recorder.svelte.ts) starts another encoder on the same microphone when a part reaches 32 MiB or one hour of recording time. Pauses do not advance the clock. Blocked browser events and final encoder output can take the file past those thresholds. Each encoder finishes its own playable container. Glean saves the parts in order as takes on a word or step, or as separate tellings in a story. Each write replaces its recovery draft in one durable transaction. If a browser delivers a single part over 256 MiB, the learner can download the audio from recovery. Imported files still have a 256 MiB limit.

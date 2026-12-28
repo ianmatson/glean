@@ -8,13 +8,17 @@ export const screens = [
 export const events = [
   '$pageview', 'app_link_clicked', 'sample_link_clicked', 'connections_link_clicked',
   'immerse_preview_started', 'immerse_preview_ready', 'immerse_import_started', 'immerse_import_progress',
+  'immerse_import_interrupted', 'immerse_import_resumed',
   'immerse_import_cancelled', 'immerse_import_failed', 'immerse_import_completed',
   'lesson_created', 'recording_started', 'recording_saved', 'practice_started',
   'sync_failed', 'sync_recovered', '$exception', 'telemetry_check',
 ] as const;
 
+export const importStages = ['prepare', 'save', 'commit'] as const;
+export const importOperations = ['prepare', 'read', 'decode', 'stage', 'verify', 'commit'] as const;
+export const importMedia = ['image', 'audio'] as const;
 export const stages = [
-  'preview', 'prepare', 'save', 'commit', 'record', 'sync', 'action', 'window', 'promise', 'api',
+  'preview', ...importStages, 'record', 'sync', 'action', 'window', 'promise', 'api',
 ] as const;
 export const errors = [
   'Error', 'TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'AggregateError',

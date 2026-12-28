@@ -1,5 +1,5 @@
 import type { Destination } from './draft';
-import { report, track } from '../../../../packages/telemetry/browser';
+import { report, track, type ImportMetrics } from '../../../../packages/telemetry/browser';
 import { errorKind } from '../../../../packages/telemetry/events';
 import { preparePicture, soundType } from './files';
 import { immerseCopy } from './immerse-copy';
@@ -28,6 +28,7 @@ export interface ImmerseLesson {
 }
 
 export interface ImmersePreview {
+  archive: string;
   language: string;
   lessons: ImmerseLesson[];
   ignoredFiles: number;
@@ -36,7 +37,7 @@ export interface ImmersePreview {
 
 export type ImmersePlan = Rows & {
   existingLanguage: boolean;
-  media: { id: string; itemId: string; read: () => Promise<Blob> }[];
+  media: { id: string; itemId: string; size: number; read: (decode: () => void) => Promise<{ type: string; data: ArrayBuffer }> }[];
 };
 
 const levels = ['words', 'routines', 'stories'] as const;
@@ -64,13 +65,25 @@ async function unique(entries: ImmerseEntry[], signal?: AbortSignal) {
   return first;
 }
 
-/** Read only the directory and duplicate candidates before asking for a destination. */
+// Same names and sizes can hide different recordings. Hash fixed-size slices
+// in order, bounding memory even when the ZIP is several gigabytes long.
+async function fingerprint(file: Blob, signal?: AbortSignal) {
+  const step = 4 * 1024 ** 2;
+  const blocks = [];
+  for (let offset = 0; offset < file.size; offset += step) {
+    signal?.throwIfAborted();
+    blocks.push(await sha256(await file.slice(offset, offset + step).arrayBuffer()));
+  }
+  signal?.throwIfAborted();
+  return sha256(new TextEncoder().encode(blocks.join('')));
+}
+
 export async function inspectImmerse(file: Blob, signal?: AbortSignal): Promise<ImmersePreview> {
   track('immerse_preview_started');
   try {
     const { immerseEntries } = await import('./immerse-zip');
     const entries = await immerseEntries(file, signal);
-    const preview: ImmersePreview = { language: '', lessons: [], ignoredFiles: 0, duplicateFiles: 0 };
+    const preview: ImmersePreview = { archive: '', language: '', lessons: [], ignoredFiles: 0, duplicateFiles: 0 };
     const folders = new Map<string, Folder>();
     let root: string | undefined;
     let textSize = 0;
@@ -158,6 +171,7 @@ export async function inspectImmerse(file: Blob, signal?: AbortSignal): Promise<
       else preview.ignoredFiles += lesson.ambiguous;
     }
     if (!preview.lessons.length) throw invalid();
+    preview.archive = await fingerprint(file, signal);
     track('immerse_preview_ready', { lessons: preview.lessons.length });
     return preview;
   } catch (error) {
@@ -189,18 +203,16 @@ async function transcript(take: Take, signal?: AbortSignal): Promise<Line[]> {
   return lines;
 }
 
-async function picture(entry: ImmerseEntry, signal?: AbortSignal) {
-  const data = await entry.read(signal);
+async function readMedia(entry: ImmerseEntry, image: boolean, decode: () => void, signal?: AbortSignal) {
+  const bytes = await entry.read(signal);
   signal?.throwIfAborted();
-  const header = String.fromCharCode(...data.subarray(0, 12));
-  // A GIF can demonstrate an action. Redrawing it would discard every frame but one.
-  if (/^GIF8[79]a/.test(header)) return new Blob([data], { type: 'image/gif' });
-  // Some .png files in Immerse are JPEGs. Let the image decoder identify them.
-  return preparePicture(new Blob([data]));
-}
-
-async function recording(entry: ImmerseEntry, signal?: AbortSignal) {
-  return new Blob([await entry.read(signal)], { type: soundType({ name: entry.path, type: '' }) });
+  // Avoid a round trip through Blob for every recording and animated GIF.
+  const data = bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
+  if (!image) return { type: soundType({ name: entry.path, type: '' }), data };
+  if (/^GIF8[79]a/.test(String.fromCharCode(...bytes.subarray(0, 6)))) return { type: 'image/gif', data };
+  decode();
+  const jpeg = await preparePicture(new Blob([data]));
+  return { type: jpeg.type, data: await jpeg.arrayBuffer() };
 }
 
 const words = (lines: Line[]) => lines.map(line => line.text).join('\n');
@@ -232,13 +244,13 @@ export async function planImmerse(preview: ImmersePreview, destination: Language
         const id = lessonId + '-' + await key(JSON.stringify([card.folder, story ? takes[0]?.number : null]));
         const item: Item = { ...stamp, id, lessonId, order: order++, cue: card.cue || (story ? lesson.title : ''),
           expression: '', note: '', image: null, flagged: false, mainClipId: null, right: 0, missed: 0 };
-        const attach = (suffix: string, read: () => Promise<Blob>): MediaRef => {
+        const attach = (suffix: string, entry: ImmerseEntry): MediaRef => {
+          // The same export imported offline on two devices must merge.
           const ref = { kind: 'blob', id: id + '-' + suffix } as const;
-          out.media.push({ id: ref.id, itemId: id, read });
+          out.media.push({ id: ref.id, itemId: id, size: entry.size, read: decode => readMedia(entry, suffix === 'image', decode, signal) });
           return ref;
         };
-        const image = card.image;
-        if (image && !index) item.image = attach('image', () => picture(image, signal));
+        if (card.image && !index) item.image = attach('image', card.image);
         const primary = takes.find(t => t.audio) ?? takes[0];
         const notes: string[] = [];
         for (const take of takes) {
@@ -255,7 +267,7 @@ export async function planImmerse(preview: ImmersePreview, destination: Language
           const audio = take.audio;
           if (!audio) continue;
           const clipId = id + '-take-' + take.number;
-          out.clips.push({ ...stamp, id: clipId, itemId: id, media: attach('sound-' + take.number, () => recording(audio, signal)),
+          out.clips.push({ ...stamp, id: clipId, itemId: id, media: attach('sound-' + take.number, audio),
             source: 'imported', seconds: null });
           if (take === primary) item.mainClipId = clipId;
         }
@@ -271,49 +283,39 @@ export async function planImmerse(preview: ImmersePreview, destination: Language
 let attempts = 0;
 
 export async function importImmerse(library: Library, accountId: string, preview: ImmersePreview, destination: Destination,
-  selected: string[], signal?: AbortSignal, progress?: (done: number, total: number) => void) {
+  selected: string[], signal?: AbortSignal, progress?: (done: number, total: number) => void, recoveryId?: string) {
   const start = performance.now();
-  let stage: 'prepare' | 'save' | 'commit' = 'prepare';
-  let percent = 0;
-  let files = 0;
-  const attempt = ++attempts;
-  const stats = () => ({ stage, attempt, percent, files, elapsed_ms: Math.round(performance.now() - start) });
-  track('immerse_import_started', { attempt, lessons: selected.length });
+  const include = new Set(selected);
+  const total = preview.lessons.reduce((n, l) => n + (include.has(l.id) ? l.images + l.recordings : 0), 0);
+  const metrics: ImportMetrics = {
+    stage: 'prepare', operation: 'prepare', attempt: ++attempts, percent: 0, files: total, lessons: selected.length,
+    completed_files: 0, bytes: 0, reused: 0, elapsed_ms: 0,
+  };
+  const elapsed = () => { metrics.elapsed_ms = Math.round(performance.now() - start); };
+  track('immerse_import_started', metrics);
   try {
-    const result = await runImport(library, accountId, preview, destination, selected, signal, (done, total) => {
-      stage = done === total ? 'commit' : 'save';
-      files = total;
-      // Thousands of files produce at most five checkpoints. A killed tab
-      // may never get the chance to report an exception or cancellation.
-      const next = Math.floor(4 * done / total) * 25;
-      if (!done || next > percent) {
-        percent = next;
-        track('immerse_import_progress', stats());
-      }
-      progress?.(done, total);
+    const name = 'newLanguage' in destination ? destination.newLanguage.trim() : '';
+    const existing = 'languageId' in destination ? library.language(destination.languageId)
+      : library.languages.find(row => !row.sample && row.name.trim().normalize().toLowerCase() === name.normalize().toLowerCase());
+    if (existing?.sample || (!existing && (!name || name.length > 100))) throw new DOMException('Invalid language', 'InvalidStateError');
+    const now = Date.now();
+    const language = existing ?? { id: 'imm-lang-' + await key(name.normalize().toLowerCase()), name, sample: false, createdAt: now, updatedAt: now };
+    const { saveImmerse } = await import('./immerse-save');
+    const added = await saveImmerse(library, accountId, {
+      spec: { archive: preview.archive, destination, selected, total }, languageId: language.id, recoveryId,
+      plan: () => planImmerse(preview, language, !!existing, selected, signal),
+      signal, progress, metrics, elapsed,
     });
-    track('immerse_import_completed', { ...stats(), lessons: result.added });
-    return result;
+    elapsed();
+    track('immerse_import_completed', { ...metrics, lessons: added });
+    return { languageId: language.id, added };
   } catch (error) {
-    if (signal?.aborted) track('immerse_import_cancelled', stats());
+    elapsed();
+    if (signal?.aborted) track('immerse_import_cancelled', metrics);
     else {
-      track('immerse_import_failed', { ...stats(), error: errorKind(error) });
-      report(stage, error);
+      track('immerse_import_failed', { ...metrics, error: errorKind(error) });
+      report(metrics.stage, error);
     }
     throw error;
   }
-}
-
-async function runImport(library: Library, accountId: string, preview: ImmersePreview, destination: Destination,
-  selected: string[], signal: AbortSignal | undefined, progress: (done: number, total: number) => void) {
-  const name = 'newLanguage' in destination ? destination.newLanguage.trim() : '';
-  const existing = 'languageId' in destination ? library.language(destination.languageId)
-    : library.languages.find(row => !row.sample && row.name.trim().normalize().toLowerCase() === name.normalize().toLowerCase());
-  if (existing?.sample || (!existing && (!name || name.length > 100))) throw new DOMException('Invalid language', 'InvalidStateError');
-  const now = Date.now();
-  const language = existing ?? { id: 'imm-lang-' + await key(name.normalize().toLowerCase()), name, sample: false, createdAt: now, updatedAt: now };
-  const plan = await planImmerse(preview, language, !!existing, selected, signal);
-  const { saveImmerse } = await import('./immerse-save');
-  const added = await saveImmerse(library, accountId, plan, signal, progress);
-  return { languageId: language.id, added };
 }

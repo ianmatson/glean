@@ -11,6 +11,7 @@ test('the deployed Worker forwards bounded analytics without request or lesson d
   const { name, compatibility_date, compatibility_flags, main } = JSON.parse(await readFile('infra/app.jsonc', 'utf8'))
   const contents = await readFile(resolve('infra', main), 'utf8')
   const delivered = Promise.withResolvers()
+  let ingestionStatus = 200
   const worker = new Miniflare({ workers: [{
     config: {
       name, compatibilityDate: compatibility_date, compatibilityFlags: compatibility_flags,
@@ -22,7 +23,7 @@ test('the deployed Worker forwards bounded analytics without request or lesson d
     },
     dev: { outboundService: { type: 'fetcher', async handler(request) {
       delivered.resolve({ url: request.url, headers: Object.fromEntries(request.headers), text: await request.text() })
-      return new Response('OK')
+      return new Response('', { status: ingestionStatus })
     } } },
   }] })
   t.after(() => worker.dispose())
@@ -45,4 +46,17 @@ test('the deployed Worker forwards bounded analytics without request or lesson d
   assert.equal(body.distinct_id, signal.visit)
   assert.equal(body.properties.$process_person_profile, false)
   assert.equal(body.properties.$exception_list[0].stacktrace.frames[0].lineno, 2)
+
+  // The client drops its saved checkpoint on acknowledgement. A failed
+  // delivery must be retryable, even for multi-gigabyte imports.
+  const checkpoint = {
+    event: 'immerse_import_interrupted', error: undefined, attempt: 1, operation: 'read', media: 'image',
+    files: 9800, file_index: 6201, completed_files: 6200, bytes: 2_300_000_000, source_bytes: 198004,
+    lessons: 240, percent: 63, elapsed_ms: 84000, reused: 1200,
+  }
+  assert.equal((await send({ ...checkpoint, media: 'private-image.jpeg' })).status, 400)
+  ingestionStatus = 503
+  assert.equal((await send(checkpoint)).status, 503)
+  ingestionStatus = 200
+  assert.equal((await send(checkpoint)).status, 204)
 })

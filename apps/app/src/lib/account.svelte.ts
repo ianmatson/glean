@@ -1,8 +1,10 @@
 import { tick } from 'svelte';
 import { alone, ApiError, logout, sendCode, session, verify, type Person } from './api';
 import { before, type Before } from './before';
-import { choose, FIRST, libraryName, libraryOf } from './db';
+import { choose, FIRST, libraryName, libraryOf, withMediaLock } from './db';
 import { change, read, type Device } from './device';
+import { immerseCopy } from './immerse-copy';
+import { pendingImport, recoverImports } from './immerse-recovery';
 import { join } from './join';
 import { library } from './library.svelte';
 import { notice } from './notice.svelte';
@@ -160,6 +162,7 @@ class Account {
     // What someone else had open is no place to start.
     if (this.closed === 'ended' && this.#before !== id) router.refine('#/');
     await this.arriving();
+    recoverImports();
     await sync.start(id, () => this.check());
     await this.#show('in');
     if (problem) notice.show(problem);
@@ -306,8 +309,16 @@ class Account {
 
   /** Makes the earlier work this account's, once and for all. */
   async take() {
-    if (this.place === 'in') sync.stop();
-    await change((device) => void (device.first ??= this.#id));
+    const claim = () => change((device) => void (device.first ??= this.#id));
+    if (this.place === 'in') {
+      // Joining moves published rows and retires the old account database.
+      // It must not strand an import that only exists on this device.
+      await withMediaLock(async () => {
+        if (await pendingImport()) throw new Error(immerseCopy.beforeClaim);
+        sync.stop();
+        await claim();
+      });
+    } else await claim();
     await this.#changed();
   }
 

@@ -14,6 +14,8 @@ If Glean finds work from before accounts, it shows a count and date. Check the a
 
 Choose **Import from Immerse** on the welcome screen or in Settings. Open the original ZIP file, choose or name a language and review the lessons before importing. Glean skips lessons you’ve already imported into that language, so your edits stay intact. Transcripts come in unchecked. Keep the ZIP for culture notes and questions, which stay out of Glean. You can import offline. Your usual sync settings apply.
 
+If you see **Unfinished import**, choose the original ZIP while signed in to the same account on the same device and browser. **Resume import** keeps your selections and skips files already saved, while **Discard import** removes only temporary copies and leaves existing lessons untouched.
+
 ## Sync between devices
 
 **Sync is on by default when you sign in with a fresh browser profile or on a new device.** Glean syncs lessons, photos, recordings and practice history. Ask everyone recorded before storing their voice online. To keep new material local, choose **Settings → Sync → Pause** before recording, importing or restoring a backup. Pausing leaves existing copies in place.
@@ -91,7 +93,7 @@ Use a second profile or device for this check. Deleting the only local copy to t
 
 ## Verify
 
-`npm run verify` checks types, builds both sites and the API, and runs the API tests and local Worker checks. Two app unit tests cover an immediate retry while a cancelled import cleans up without Web Locks, and a successful restore after a corrupt backup fails. The marketing site has no tests.
+`npm run verify` checks types, builds both sites and the API, and runs the API tests and local Worker checks. The app tests cover retrying a cancellation without Web Locks, resuming an interrupted import with the original ZIP and restoring after a corrupt backup fails. The marketing site has no tests.
 
 The browser checks use Google Chrome and disposable data.
 

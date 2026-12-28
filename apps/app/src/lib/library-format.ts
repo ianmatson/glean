@@ -24,6 +24,11 @@ export type Rows = {
   clips: Clip[];
 };
 
+export function references({ lessons, items, clips }: Rows) {
+  return [...lessons.flatMap((lesson) => lesson.photos ?? []), ...items.map((item) => item.image), ...clips.map((clip) => clip.media)]
+    .flatMap(ref => ref?.kind === 'blob' ? [ref.id] : []);
+}
+
 interface Media {
   id: string;
   type: string;

@@ -1,5 +1,5 @@
-import { Changed, type Change, type Store } from './db';
-import { checked, LIMITS, parseManifest, sha256, type FileInfo, type Manifest, type Rows } from './library-format';
+import { Changed, IMPORT_FILE, type Change, type Store } from './db';
+import { checked, references, LIMITS, parseManifest, sha256, type FileInfo, type Manifest, type Rows } from './library-format';
 import { BLOCK, Cloud, SyncError, transfer } from './sync-wire';
 import type { StoredBlob } from './types';
 
@@ -11,9 +11,7 @@ const fingerprint = (file: FileInfo) => meta('fingerprint:' + file.id, JSON.stri
 const sameFile = (a: FileInfo, b: FileInfo) => a.type === b.type && a.size === b.size && a.hashes.join() === b.hashes.join();
 const part = (data: ArrayBuffer, i: number) => data.byteLength <= BLOCK ? data : data.slice(i * BLOCK, (i + 1) * BLOCK);
 const byId = (files: FileInfo[]) => new Map(files.map(file => [file.id, file]));
-const mediaIds = (rows: Rows) => [
-  ...rows.lessons.flatMap(lesson => lesson.photos ?? []), ...rows.items.map(item => item.image), ...rows.clips.map(clip => clip.media),
-].flatMap(ref => ref?.kind === 'blob' ? [ref.id] : []).sort();
+const mediaIds = (rows: Rows) => references(rows).sort();
 
 async function describe({ id, type, data }: StoredBlob): Promise<FileInfo> {
   const hashes: string[] = [];
@@ -113,6 +111,19 @@ export async function materialize(store: Store, cloud: Cloud, local: Manifest, r
     if (live.has(id) || here.has(id)) continue;
     stale.push({ store: 'blobs', remove: id }, { store: 'meta', remove: key });
   }
+  // A second device may have finished a paused Immerse import. Only
+  // touch staged files that this revision actually needs. Identical bytes
+  // become live at publication. Different encodings must be downloaded.
+  const imports = new Set(await store.keys('meta', IMPORT_FILE));
+  const verified = new Set<string>();
+  for (const file of needed) {
+    const key = IMPORT_FILE + file.id;
+    if (!imports.has(key)) continue;
+    cloud.signal.throwIfAborted();
+    const blob = await store.one('blobs', file.id);
+    if (blob && sameFile(await describe(blob), file)) verified.add(file.id);
+    else stale.push({ store: 'blobs', remove: file.id }, { store: 'meta', remove: key });
+  }
   const parts = new Set(needed.flatMap(file => file.hashes.map(hash => 'part:' + hash)));
   for (const id of await store.keys('blobs', 'part:')) if (!parts.has(id)) stale.push({ store: 'blobs', remove: id });
   if (stale.length) {
@@ -121,6 +132,7 @@ export async function materialize(store: Store, cloud: Cloud, local: Manifest, r
   }
   await transfer(needed, async file => {
     cloud.signal.throwIfAborted();
+    if (verified.has(file.id)) return;
     const blob = await store.one('blobs', file.id);
     if (blob) {
       if (!sameFile(await describe(blob), file)) throw new Error('Conflicting local file');
@@ -134,6 +146,7 @@ export async function materialize(store: Store, cloud: Cloud, local: Manifest, r
   }, progress, file => file.size > BLOCK);
 
   const changes: Change[] = needed.map(fingerprint);
+  for (const id of verified) changes.push({ store: 'meta', remove: IMPORT_FILE + id });
   const remove = new Set(local.files.filter(file => !live.has(file.id)).map(file => file.id));
   for (const key of await store.keys('meta', 'incoming:')) {
     const id = key.slice('incoming:'.length);
