@@ -20,6 +20,7 @@
   const tried = $state({ apps: false, drafts: false });
   let offline = $state(!navigator.onLine);
   let heading = $state<HTMLElement>();
+  let card = $state<HTMLElement>();
   let leaving = $state.raw<Connection | null>(null);
   let doing = $state(false);
   let problem = $state('');
@@ -51,7 +52,15 @@
     void ask('apps', connections, (answer) => (apps = answer));
     void ask('drafts', drafts, (answer) => (waiting = answer));
   };
-  onMount(load);
+  onMount(() => {
+    load();
+    // Once the router has put the page at its top. On a phone, the steps someone asked for may be further down than they can see.
+    queueMicrotask(() => {
+      const summary = card?.querySelector('details[open] > summary');
+      if (scrollY || !summary) return;
+      if (summary.getBoundingClientRect().bottom > innerHeight - 200) card!.scrollIntoView({ block: 'start' });
+    });
+  });
 
   async function remove(close: () => void) {
     if (doing || !leaving) return;
@@ -103,7 +112,7 @@
 
   <section class="setting" aria-labelledby="set-up">
     <div class="about"><h2 id="set-up">{guide.setupHeading}</h2><p>{guide.permissions}</p></div>
-    <div class="card">
+    <div class="card" bind:this={card}>
       <div class="address"><p class="soft small">{guide.addressLabel}</p><Copy text="{location.origin}/api/mcp" label={guide.copyAddress} /></div>
       <ul class="folds" aria-label={guide.chooseApp}>
         {#each providers as { id, name, steps, link } (id)}
@@ -192,6 +201,7 @@
   .card { display: grid; gap: 16px; padding: 24px 26px; border-radius: 28px; background: var(--raised); }
   .list { gap: 0; padding-block: 10px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .setting .card { scroll-margin-top: 16px; }
   .address { display: grid; gap: 8px; }
   .folds:last-child { margin-bottom: -10px; }
   .folds > li + li { border-top: 1px solid var(--line); }

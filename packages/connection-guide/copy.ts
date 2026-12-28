@@ -15,7 +15,7 @@ export const guide = {
   tryPrompt: 'What’s due for review in Glean today? Show me up to five words and the lesson each one came from.',
   copyPrompt: 'Copy prompt',
   copied: 'Copied',
-  copyFailed: 'Select the text and copy it manually.',
+  copyFailed: 'Copy the selected text manually.',
   chooseApp: 'Choose an app',
 } as const;
 

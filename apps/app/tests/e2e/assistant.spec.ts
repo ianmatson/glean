@@ -201,6 +201,22 @@ test('someone without a library can start by connecting an app', async ({ page }
   await expect(button(page, guide.copyAddress)).toBeVisible();
 });
 
+test('steps picked in settings are clear of the bar at the bottom, with the address still in view', async ({ page }) => {
+  await page.goto('/#/sample');
+  await expect(lessonName(page)).toBeVisible();
+  for (const { name } of providers) {
+    await page.goto('/#/settings');
+    await page.getByRole('list', { name: guide.setupHeading }).getByRole('link', { name, exact: true }).click();
+    await expect(title(page, 'Connected apps')).toBeFocused();
+    await expect(button(page, guide.copyAddress)).toBeInViewport({ ratio: 1 });
+    // The first step can be read, not just the name.
+    await expect.poll(() => page.locator('details[open] ol > li').first().evaluate((step) => {
+      const { left, bottom } = step.getBoundingClientRect();
+      return step.contains(document.elementFromPoint(left + 20, bottom - 4));
+    })).toBe(true);
+  }
+});
+
 for (const [how, act] of [
   ['stall', (assistant: Assistant) => ['connections all', 'drafts all'].forEach((what) => assistant.stalls.add(what))],
   ['fail', (assistant: Assistant) => (assistant.refuses = { 'connections all': 0, 'drafts all': 0 })],

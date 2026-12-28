@@ -202,7 +202,12 @@ test(which + ' restarts offline, records, exports and locks the local library at
   await gone();
   await page.goto('/#/settings');
   await button('Sign out').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click();
+  // WebKit on CI once lost the mouse press here and left the dialog open. The keyboard goes to the button itself.
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true });
+  await expect(confirm).toBeEnabled();
+  await confirm.focus();
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(heading('You’re signed out')).toBeVisible();
   await page.goto(lesson);
   await page.reload();
