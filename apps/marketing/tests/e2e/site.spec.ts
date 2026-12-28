@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { guide, providers } from '../../../../packages/connection-guide/copy';
 
 const SITE = 'http://localhost:4174/';
 const APP = 'http://localhost:4173/';
+const ADDRESS = 'https://app.glean.ianm.app/api/mcp'; // the published one, even from a local copy
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1440, height: 900 };
 const OFTEN = { intervals: [100] }; // the shortest word lasts 0.8 seconds, and is easily missed
@@ -12,6 +14,7 @@ const practice = (page: Page) => page.getByRole('group', { name: 'Find what you 
 const routine = (page: Page) => page.getByRole('region', { name: '“How do you make tea?”' });
 const story = (page: Page) => page.getByRole('region', { name: 'Ask for a story.' });
 const anyLanguage = (page: Page) => page.getByRole('region', { name: 'What if there’s no writing system?' });
+const connect = (page: Page) => page.getByRole('region', { name: guide.siteHeading });
 const kept = (page: Page) => story(page).getByRole('group', { name: 'Words you kept' }).getByRole('button');
 const speaking = (page: Page) => page.locator('.disc.on, .speaking'); // the disc that is lit
 const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'That sound didn’t load. Press it again.' });
@@ -569,7 +572,7 @@ test('the keyboard reaches everything in order, and you can see where it is', as
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
   const names: string[] = [];
-  for (const control of await page.locator('a:visible, button:visible, input:visible').all()) {
+  for (const control of await page.locator('a:visible, button:visible, input:visible, summary:visible').all()) {
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // Safari passes over links without it
     await expect(control).toBeFocused();
     const name = await control.evaluate((node) => (node instanceof HTMLInputElement ? node.value : node.textContent!.trim().replace(/\s+/g, ' ')));
@@ -584,7 +587,7 @@ test('the keyboard reaches everything in order, and you can see where it is', as
   }
   expect(names.slice(1, 6)).toEqual(['Open Glean', 'Start a lesson', 'Try a sample lesson', 'Hear the word for lime jeruk nipis', 'Hear the word for glass gelas']);
   expect(names).toContain('guh-LAHSS');
-  expect(names.slice(-4)).toEqual(['Start a lesson', 'Try a sample lesson', 'Credits', 'Licenses']);
+  expect(names.slice(-5)).toEqual(['Start a lesson', 'Try a sample lesson', guide.footerLink, 'Credits', 'Licenses']);
 
   await lesson(page).getByRole('button', { name: 'glass' }).focus();
   await page.keyboard.press('Enter');
@@ -598,7 +601,7 @@ for (const width of [320, 390, 1440]) {
     await press(story(page).getByRole('button', { name: 'Keep gula' })); // brings out the way back
     await expect(kept(page)).toHaveCount(2);
     await settled(page);
-    const small = await page.locator('a:visible, button:visible, input:visible').evaluateAll((nodes) => nodes
+    const small = await page.locator('a:visible, button:visible, input:visible, summary:visible').evaluateAll((nodes) => nodes
       .map((node) => ({ name: node.textContent!.trim(), box: node.getBoundingClientRect() }))
       .filter(({ box }) => box.width < 44 || box.height < 44)
       .map(({ name, box }) => `${name} ${box.width}×${box.height}`));
@@ -659,6 +662,7 @@ test.describe('without JavaScript', () => {
       'Ask for a story.', 'Saturday mornings',
       'What if there’s no writing system?',
       'Where do my lessons go?',
+      guide.siteHeading, guide.setupHeading,
       'What’s on your table?',
     ]);
     for (const heading of await page.getByRole('heading').all()) await expect(heading).toBeVisible();
@@ -671,6 +675,17 @@ test.describe('without JavaScript', () => {
       await expect(links).toHaveCount(count);
       for (const link of await links.all()) await expect(link).toHaveAttribute('href', href);
     }
+  });
+
+  test('an app can be connected by hand', async ({ page }) => {
+    await page.goto('/#connect');
+    await expect(connect(page).getByText(ADDRESS, { exact: true })).toBeVisible();
+    await expect(connect(page).getByRole('button', { name: /copy/i })).toHaveCount(0); // they couldn't do anything
+    for (const { name, steps } of providers) {
+      await press(connect(page).locator('summary').getByText(name, { exact: true }));
+      await expect(connect(page).getByText(steps[0]!, { exact: true })).toBeVisible();
+    }
+    await expect(connect(page).getByRole('link', { name: guide.appLink })).toHaveAttribute('href', 'https://app.glean.ianm.app/#/connections');
   });
 
   test('the page says where lessons are kept, what signing in is for and how to move or recover a lesson', async ({ page, request }) => {
@@ -694,10 +709,79 @@ test('every link leads somewhere', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Open Glean' })).toHaveAttribute('href', APP);
   const links = new Set(await page.locator('a').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!)));
-  expect(links).toEqual(new Set(['/', APP, `${APP}#/sample`, '/demo/credits.txt', '/licenses.txt']));
+  expect(links).toEqual(new Set(['/', APP, `${APP}#/sample`, `${APP}#/connections`, '#connect', ...providers.flatMap(({ link }) => link?.href ?? []), '/demo/credits.txt', '/licenses.txt']));
   // The preview answers a missing file with the page itself, so the type matters.
   for (const path of ['/demo/credits.txt', '/licenses.txt']) expect((await request.get(path)).headers()['content-type'], path).toContain('text/plain');
 });
+
+for (const [device, viewport] of [['a phone', PHONE], ['a desktop', DESK]] as const) {
+  test(`before signing in, the footer leads to everything needed to connect an app on ${device}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await press(page.getByRole('contentinfo').getByRole('link', { name: guide.footerLink }));
+    await expect(page).toHaveURL(`${SITE}#connect`);
+    await expect(connect(page).getByRole('heading', { name: guide.siteHeading })).toBeInViewport({ ratio: 1 });
+    for (const text of [ADDRESS, guide.permissions, guide.sync, guide.tryPrompt]) await expect(connect(page).getByText(text, { exact: true })).toBeVisible();
+    await expect(connect(page).getByRole('link', { name: guide.appLink })).toHaveAttribute('href', `${APP}#/connections`);
+
+    for (const { name, steps, link } of providers) {
+      const app = connect(page).locator('details').filter({ has: page.locator('summary').getByText(name, { exact: true }) });
+      await expect(app.getByRole('listitem').first()).toBeHidden();
+      await press(app.locator('summary'));
+      await expect(app.getByRole('listitem')).toHaveText([...steps]);
+      for (const step of await app.getByRole('listitem').all()) await expect(step).toBeVisible();
+      if (!link) continue;
+      const there = app.getByRole('link', { name: link.label });
+      await expect(there).toHaveAttribute('href', link.href);
+      await expect(there).toHaveAttribute('target', '_blank'); // the steps stay open here
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+test('an address that ends in #connect opens there', async ({ page }) => {
+  await page.goto('/#connect');
+  await expect(connect(page).getByRole('heading', { name: guide.siteHeading })).toBeInViewport({ ratio: 1 });
+});
+
+const selected = (page: Page) => page.evaluate(() => getSelection()!.toString().trim());
+
+test('the address and the prompt are copied exactly, and the button says so', async ({ page }) => {
+  // Only what the page hands over is checked, so the clipboard of whoever runs this is left alone.
+  await page.addInitScript(() => {
+    const copies: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void copies.push(text) } });
+    Object.assign(window, { copies });
+  });
+  await page.goto('/');
+  for (const label of [guide.copyAddress, guide.copyPrompt]) {
+    const button = connect(page).getByRole('button', { name: label });
+    const { width } = (await button.boundingBox())!;
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const done = connect(page).getByRole('button', { name: guide.copied });
+    await expect(done).toBeFocused();
+    expect((await done.boundingBox())!.width).toBe(width);
+    await expect(connect(page).getByRole('status').filter({ hasText: guide.copied })).toHaveCount(1);
+    await expect(button).toBeVisible(); // it goes back, ready for another
+  }
+  expect(await page.evaluate(() => (window as unknown as { copies: string[] }).copies)).toEqual([ADDRESS, guide.tryPrompt]);
+});
+
+for (const why of ['refused', 'missing']) {
+  test(`where copying is ${why}, the text is selected and the page says what to do`, async ({ page }) => {
+    await page.addInitScript((refused) => {
+      Object.defineProperty(navigator, 'clipboard', { value: refused ? { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } : undefined });
+    }, why === 'refused');
+    await page.goto('/');
+    for (const [label, text] of [[guide.copyAddress, ADDRESS], [guide.copyPrompt, guide.tryPrompt]] as const) {
+      await press(connect(page).getByRole('button', { name: label }));
+      await expect.poll(() => selected(page)).toBe(text);
+      await expect(connect(page).getByRole('status').filter({ hasText: guide.copyFailed }).first()).toBeInViewport({ ratio: 1 });
+      await expect(connect(page).getByRole('button', { name: guide.copied })).toHaveCount(0);
+    }
+  });
+}
 
 test('a shared link has a title, a description and a picture of the right size', async ({ page }) => {
   await page.goto('/');

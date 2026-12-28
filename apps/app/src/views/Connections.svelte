@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { ArrowLeft } from '@lucide/svelte';
+  import { ArrowLeft, ArrowUpRight, ChevronDown } from '@lucide/svelte';
   import { onMount } from 'svelte';
+  import { guide, providers } from '../../../../packages/connection-guide/copy';
   import Copy from '../components/Copy.svelte';
   import Sheet from '../components/Sheet.svelte';
   import { account } from '../lib/account.svelte';
@@ -14,10 +15,11 @@
   /** Which apps can reach the library or suggest lessons, and what they've suggested so far. */
   let apps = $state.raw<Connection[] | null>(null);
   let waiting = $state.raw<Summary[] | null>(null);
-  /** Until it's known what's here, so the page is put together once and then holds still. */
-  let settled = $state(false);
-  let asking = $state(false);
+  /** Each list is asked for by itself. Neither holds up the other, and setting up never waits for either. */
+  const asking = $state({ apps: false, drafts: false });
+  const tried = $state({ apps: false, drafts: false });
   let offline = $state(!navigator.onLine);
+  let heading = $state<HTMLElement>();
   let leaving = $state.raw<Connection | null>(null);
   let doing = $state(false);
   let problem = $state('');
@@ -33,18 +35,23 @@
   ] as const;
   const pending = $derived(waiting?.filter(({ id }) => !library.lesson(id)) ?? null);
 
-  async function load() {
-    if (asking) return;
-    asking = true;
-    const [theirs, sent] = await Promise.allSettled([connections(), drafts()]);
-    // What was there a moment ago is better than nothing.
-    if (theirs.status === 'fulfilled') apps = theirs.value;
-    if (sent.status === 'fulfilled') waiting = sent.value;
-    if ([theirs, sent].some((answer) => answer.status === 'rejected' && (answer.reason as { status?: number })?.status === 401)) void account.check();
-    asking = false;
-    settled = true;
+  async function ask<T>(what: 'apps' | 'drafts', get: () => Promise<T>, keep: (answer: T) => void) {
+    if (asking[what]) return;
+    asking[what] = true;
+    try {
+      keep(await get());
+    } catch (error) {
+      // What was there a moment ago is better than nothing.
+      if ((error as { status?: number })?.status === 401) void account.check();
+    }
+    asking[what] = false;
+    tried[what] = true;
   }
-  onMount(() => void load());
+  const load = () => {
+    void ask('apps', connections, (answer) => (apps = answer));
+    void ask('drafts', drafts, (answer) => (waiting = answer));
+  };
+  onMount(load);
 
   async function remove(close: () => void) {
     if (doing || !leaving) return;
@@ -70,18 +77,66 @@
 </script>
 
 <!-- They may have just connected something, or sent a draft, in another tab. -->
-<svelte:document onvisibilitychange={() => !document.hidden && void load()} />
-<svelte:window ononline={() => { offline = false; void load(); }} onoffline={() => (offline = true)} />
+<svelte:document onvisibilitychange={() => !document.hidden && load()} />
+<svelte:window ononline={() => { offline = false; load(); }} onoffline={() => (offline = true)} />
 
-{#snippet trouble(what: string)}
-  <p class="line" role="alert"><b>{offline ? `Go online to load your ${what}.` : `We couldn’t load your ${what}.`}</b></p>
-  <div class="row"><button class="btn on-raised" aria-disabled={asking} onclick={load}>Try again</button></div>
+{#snippet missing(what: 'apps' | 'drafts')}
+  <div class="card">
+    {#if !tried[what]}<p class="soft late" role="status">Loading…</p>
+    {:else}
+      <p class="line" role="alert"><b>{offline ? `Go online to load your ${what}.` : `We couldn’t load your ${what}.`}</b></p>
+      <div class="row"><button class="btn on-raised" aria-disabled={asking[what]} onclick={load}>Try again</button></div>
+    {/if}
+  </div>
 {/snippet}
 
-{#snippet inbox()}
+<main class="wrap">
+  <header>
+    <!-- Drafts that wait are further down. The way there has a place kept for it, so nothing moves once they're known. -->
+    <div class="ways">
+      {#if library.languages.length}<button class="btn small quiet back" onclick={() => router.leave('#/settings')}><ArrowLeft />Settings</button>{/if}
+      {#if pending?.length}<button class="btn small waiting" onclick={() => { heading?.scrollIntoView({ block: 'start' }); heading?.focus({ preventScroll: true }); }}>Lesson drafts <span class="nums">{pending.length}</span></button>{/if}
+    </div>
+    <h1 tabindex="-1">Connected apps</h1>
+    <p class="lead">{guide.appIntro}</p>
+  </header>
+
+  <section class="setting" aria-labelledby="set-up">
+    <div class="about"><h2 id="set-up">{guide.setupHeading}</h2><p>{guide.permissions}</p></div>
+    <div class="card">
+      <div class="address"><p class="soft small">{guide.addressLabel}</p><Copy text="{location.origin}/api/mcp" label={guide.copyAddress} /></div>
+      <ul class="folds" aria-label={guide.chooseApp}>
+        {#each providers as { id, name, steps, link } (id)}
+          <li>
+            <details open={router.query.get('app') === id}>
+              <summary><span>{name}</span><ChevronDown /></summary>
+              <div class="inside">
+                <ol>{#each steps as step (step)}<li>{step}</li>{/each}</ol>
+                {#if link}<a class="btn small on-raised" href={link.href} target="_blank" rel="noopener">{link.label}<ArrowUpRight /></a>{/if}
+              </div>
+            </details>
+          </li>
+        {/each}
+      </ul>
+      <p class="soft small">{guide.sync}</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="try">
+    <div class="about"><h2 id="try">{guide.tryLabel}</h2></div>
+    <div class="card">
+      <Copy prose text={guide.tryPrompt} label={guide.copyPrompt} />
+      <ul class="folds" aria-labelledby="try">
+        {#each EXAMPLES as [what, text] (what)}
+          <li><details><summary><span>{what}</span><ChevronDown /></summary><div class="inside"><Copy prose {text} label={guide.copyPrompt} /></div></details></li>
+        {/each}
+      </ul>
+    </div>
+  </section>
+
   <section aria-labelledby="drafts">
-    <div class="about"><h2 id="drafts">Lesson drafts</h2><p>Drafts expire after 7 days. They’re stored online even when sync is paused.</p></div>
-    {#if !pending}<div class="card">{@render trouble('drafts')}</div>
+    <div class="about"><h2 id="drafts" tabindex="-1" bind:this={heading}>Lesson drafts</h2><p>Drafts expire after 7 days. They’re stored online even when sync is paused.</p></div>
+    {#if !pending}{@render missing('drafts')}
     {:else if !pending.length}<div class="card"><p class="soft">No drafts to review.</p></div>
     {:else}
       <ul class="card list">
@@ -94,46 +149,22 @@
       </ul>
     {/if}
   </section>
-{/snippet}
 
-<main class="wrap">
-  <header>
-    {#if library.languages.length}<button class="btn small quiet back" onclick={() => router.leave('#/settings')}><ArrowLeft />Settings</button>{/if}
-    <h1 tabindex="-1">Connected apps</h1>
-    <p class="lead">Create lessons, practice and manage your library from other apps. You can also build your own.</p>
-  </header>
-
-  {#if settled}
-    {#if !pending || pending.length || apps?.length}{@render inbox()}{/if}
-
-    <section aria-labelledby="set-up">
-      <div class="about"><h2 id="set-up">Set up a connection</h2><p>In your AI app, add a custom MCP server. Paste this address and choose OAuth. Then sign in to Glean and approve access.</p><p>Apps can access material you’ve already synced. Turn on sync to include new work from this device.</p></div>
-      <div class="card">
-        <Copy text="{location.origin}/api/mcp" label="Copy address" />
-        <ul class="examples" aria-label="Things to ask">
-          {#each EXAMPLES as [what, text] (what)}<li><p class="soft small">{what}</p><Copy prose {text} label="Copy prompt" /></li>{/each}
-        </ul>
-      </div>
-    </section>
-
-    <section aria-labelledby="apps">
-      <div class="about"><h2 id="apps">Your apps</h2><p>If an app stops working, remove Glean from that app and add it again.</p></div>
-      {#if !apps}<div class="card">{@render trouble('apps')}</div>
-      {:else if !apps.length}<div class="card"><p class="soft">No apps connected.</p></div>
-      {:else}
-        <ul class="card list">
-          {#each apps as app (app.id)}
-            <li>
-              <div class="what"><b><bdi>{named(app.client)}</bdi></b><span class="soft small">{app.redirectOrigin}</span><span class="soft small">Connected {since.format(app.createdAt)}</span></div>
-              <button class="btn small quiet" onclick={() => { problem = ''; leaving = app; }}>Disconnect<span class="hidden">{named(app.client)}</span></button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-
-    {#if pending && !pending.length && !apps?.length}{@render inbox()}{/if}
-  {:else}<p class="soft late" role="status">Loading…</p>{/if}
+  <section aria-labelledby="apps">
+    <div class="about"><h2 id="apps">Your apps</h2><p>If an app stops working, remove Glean from that app and add it again.</p></div>
+    {#if !apps}{@render missing('apps')}
+    {:else if !apps.length}<div class="card"><p class="soft">No apps connected.</p></div>
+    {:else}
+      <ul class="card list">
+        {#each apps as app (app.id)}
+          <li>
+            <div class="what"><b><bdi>{named(app.client)}</bdi></b><span class="soft small">{app.redirectOrigin}</span><span class="soft small">Connected {since.format(app.createdAt)}</span></div>
+            <button class="btn small quiet" onclick={() => { problem = ''; leaving = app; }}>Disconnect<span class="hidden">{named(app.client)}</span></button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 </main>
 
 {#if leaving}
@@ -150,7 +181,10 @@
 <style>
   main { display: grid; gap: 44px; padding-block: clamp(12px, var(--short) * 0.025, 28px) 120px; }
   header { display: grid; justify-items: start; gap: 10px; }
-  .back { margin: 0 0 6px -13px; color: var(--ink-2); }
+  .ways { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; margin-bottom: 6px; }
+  .back { margin-left: -13px; color: var(--ink-2); }
+  .waiting { margin-left: auto; }
+  h2 { scroll-margin-top: 24px; }
   .lead { max-width: 52ch; color: var(--ink-2); }
   section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 16px clamp(24px, 5vw, 72px); align-items: start; }
   .about { display: grid; gap: 6px; padding-top: 4px; }
@@ -158,8 +192,22 @@
   .card { display: grid; gap: 16px; padding: 24px 26px; border-radius: 28px; background: var(--raised); }
   .list { gap: 0; padding-block: 10px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .examples { display: grid; gap: 14px; }
-  .examples li { display: grid; gap: 6px; }
+  .address { display: grid; gap: 8px; }
+  .folds:last-child { margin-bottom: -10px; }
+  .folds > li + li { border-top: 1px solid var(--line); }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 12px; margin-inline: -12px; border-radius: var(--round); font-weight: 550; list-style: none; user-select: none; touch-action: manipulation; }
+  summary::-webkit-details-marker { display: none; }
+  summary :global(svg) { width: 20px; height: 20px; color: var(--ink-2); transition: rotate 0.2s var(--settle); }
+  details[open] > summary :global(svg) { rotate: 180deg; }
+  summary:focus-visible { outline-offset: -3px; }
+  .inside { display: grid; justify-items: start; gap: 16px; padding: 2px 0 18px; }
+  .inside a { white-space: normal; }
+  .inside > :global(div) { width: 100%; }
+  details[open] > .inside { animation: appear 0.2s ease-out; }
+  ol { display: grid; gap: 10px; padding-left: 1.6em; list-style: decimal; max-width: 60ch; }
+  ol li { padding-left: 0.3em; overflow-wrap: anywhere; }
+  ol li::marker { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  @media (hover: hover) { summary:hover { background: rgb(28 26 24 / 0.04); } }
   .problem { margin-top: 12px; font-weight: 550; }
   .list li { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding-block: 14px; }
   .list li + li { border-top: 1px solid var(--line); }
@@ -170,5 +218,7 @@
   .list li .quiet { margin-right: -12px; }
   .late { animation: appear 0.3s 0.6s backwards; }
   @media (max-width: 820px) { section { grid-template-columns: minmax(0, 1fr); } main { gap: 34px; } .card { padding: 20px; } .list { padding-block: 6px; } }
+  /* The address and the steps come first on a phone, so whatever was asked for in Settings is on its first screen. */
+  @media (max-width: 820px) { .setting .about { display: contents; } .setting .about p { order: 1; max-width: none; } }
   @media (max-width: 480px) { .until { display: block; white-space: normal; } .until::before { content: none; } }
 </style>

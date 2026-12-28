@@ -50,7 +50,9 @@ test('the marketing site keeps app-only endpoints and media paths separate', asy
   const home = await (await get('/')).text()
   assert.ok(home.includes('href="' + sites.app + '/"'), 'the published site must link to the app')
   assert.ok(home.includes('href="' + sites.app + '/#/sample"'), 'the public lesson must open the matching in-app sample')
-  for (const path of ['/sw.js', '/animals/cat.wav']) {
+  assert.ok(home.includes('href="' + sites.app + '/#/connections"'), 'the guide must open the app’s connection manager')
+  assert.ok(home.includes(sites.app + '/api/mcp'), 'the published server address must match the app’s MCP resource')
+  for (const path of ['/api/mcp', '/sw.js', '/animals/cat.wav']) {
     const response = await get(path)
     assert.equal(response.status, 404, path)
     await response.body?.cancel()

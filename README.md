@@ -56,7 +56,7 @@ The two frontends build independently. During development and preview the app pr
 
 ## Connect to Glean over MCP
 
-[Connect ChatGPT or Claude](docs/assistants.md) to `https://app.glean.ianm.app/api/mcp` with OAuth. You can edit lessons, play recordings or [build your own practice screen](docs/assistants.md#build-your-own-practice-screen) with the same cards and schedule you use in Glean.
+[Connect ChatGPT, T3 Code, Claude or another MCP client](https://glean.ianm.app/#connect) to `https://app.glean.ianm.app/api/mcp` with OAuth. You can edit lessons, play recordings or [build your own practice screen](docs/assistants.md#build-your-own-practice-screen) with the same cards and schedule you use in Glean. Manage access in [Connected apps](https://app.glean.ianm.app/#/connections).
 
 > Which words did I miss the last time I tried to say them? Show me the pictures one at a time. Let me try before you play the recording.
 

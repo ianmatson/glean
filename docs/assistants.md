@@ -6,8 +6,8 @@ Grade a Recall card in chat and Glean updates its schedule. You can build your o
 
 Copy the server address from [Connected apps](https://app.glean.ianm.app/#/connections) or use `https://app.glean.ianm.app/api/mcp`.
 
-- **ChatGPT** — In [Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**. Name it Glean and enter a short description. Paste the address under **Connection**, choose **OAuth** and follow the prompts to create and install the plugin. Type `@` in a new chat and select Glean. [Setup guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
-- **Claude** — In [Connectors](https://claude.ai/customize/connectors), choose **+ Add → Add custom connector**. Paste the address, choose **OAuth** with **Automatic registration (DCR)** and add the connector. Choose **Connect**. [Setup guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- [Glean’s setup guide](https://glean.ianm.app/#connect) walks you through each app. For ChatGPT, start in [Plugins](https://chatgpt.com/plugins). For Claude, open [Connectors](https://claude.ai/customize/connectors).
+- In [T3 Code](https://t3.codes/docs/tools), open **Settings → Tools** and add a remote MCP server named `glean`. Paste the address, save and restart the agent session. Choose **Sign in** when prompted.
 
 Sign in with the email you use for Glean. **Every connected app gets full access to your synced library.** It can read, add, edit and delete lessons, photos and recordings. Check the account and return address before choosing **Allow full access**.
 

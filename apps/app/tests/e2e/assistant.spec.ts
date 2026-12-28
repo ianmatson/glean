@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Page, Route } from '@playwright/test';
+import { guide, providers } from '../../../../packages/connection-guide/copy';
 import { ANA } from './accounts';
 import { button, expect, fitsWidth, newLesson, paste, signIn, signOut, test as base } from './helpers';
 
@@ -28,6 +29,8 @@ class Assistant {
   decision: { allow: boolean; libraryAccess?: boolean } | undefined;
   /** The status it answers with instead, by what was asked. */
   refuses: Record<string, number> = {};
+  /** What it never answers. */
+  stalls = new Set<string>();
   /** It did what it was asked, and the answer got lost. */
   loses = '';
 
@@ -46,6 +49,7 @@ class Assistant {
     this.asked.push(what);
     const say = (status: number, json: object) => route.fulfill({ status, json, headers: { 'Cache-Control': 'no-store' } });
     if (request.headers()['x-glean-account'] !== ANA.id) return say(403, { error: 'forbidden' });
+    if (this.stalls.has(what)) return;
     if (this.refuses[what] === 0) return route.abort('internetdisconnected');
     if (this.refuses[what]) return say(this.refuses[what], { error: 'refused' });
     if (what === 'connections all') return say(200, { connections: this.apps });
@@ -81,11 +85,12 @@ const title = (page: Page, name: string) => page.getByRole('heading', { name, ex
 const cue = (page: Page, n: number) => page.getByLabel(`Your reminder, ${n}`, { exact: true });
 const said = (page: Page, n: number) => page.getByLabel(`What they say, ${n}`, { exact: true });
 const add = (page: Page) => button(page, 'Add lesson');
+const fold = (page: Page, name: string) => page.locator('summary').filter({ hasText: name });
 const lessonName = (page: Page) => page.getByLabel('Lesson name');
 /** Nothing too small to tap, and one main heading. */
 const small = (page: Page) => page.evaluate(() => [
   ...[...document.querySelectorAll('h1')].slice(1).map(() => 'another h1'),
-  ...[...document.querySelectorAll<HTMLElement>('main :is(button, a[href]), .bar button')].filter((node) => node.checkVisibility() && Math.min(node.offsetWidth, node.offsetHeight) < 40).map((node) => node.outerHTML.slice(0, 90)),
+  ...[...document.querySelectorAll<HTMLElement>('main :is(button, summary, a[href]), .bar button')].filter((node) => node.checkVisibility() && Math.min(node.offsetWidth, node.offsetHeight) < 40).map((node) => node.outerHTML.slice(0, 90)),
 ]);
 
 test('settings lead to the address to copy, the drafts that wait and the apps that send them', async ({ page, assistant }) => {
@@ -101,7 +106,11 @@ test('settings lead to the address to copy, the drafts that wait and the apps th
   await button(page, 'Copy address').click();
   await expect(button(page, 'Copied')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(address);
-  await expect(button(page, 'Copy prompt')).toHaveCount(3);
+  // One prompt to start with, and three more to open.
+  await expect(button(page, 'Copy prompt')).toHaveCount(1);
+  for (const what of ['Make a lesson', 'Practice', 'Build your own']) await fold(page, what).click();
+  await expect(button(page, 'Copy prompt')).toHaveCount(4);
+  for (const { name } of providers) await fold(page, name).click();
   // Whatever an app calls itself is only text.
   await expect(page.getByText('<b>Glean</b> support', { exact: true }).first()).toBeVisible();
   // Two connections of one app are told apart by when they were made.
@@ -142,6 +151,97 @@ test('a list that can’t be loaded says so, and the other one still shows', asy
   assistant.refuses = {};
   await button(page, 'Try again').click();
   await expect(page.getByText('No drafts to review.')).toBeVisible();
+});
+
+test('settings open the steps for one app, which can be browsed by keyboard and copied from', async ({ page }) => {
+  await page.goto('/#/settings');
+  await expect(page.getByText(guide.settingsIntro)).toBeVisible();
+  for (const { name, steps, link } of providers) {
+    await page.getByRole('list', { name: guide.setupHeading }).getByRole('link', { name, exact: true }).click();
+    await expect(title(page, 'Connected apps')).toBeFocused();
+    // Only the one that was asked for is open.
+    await expect(page.locator('details[open]')).toHaveCount(1);
+    await expect(page.locator('details[open] summary')).toBeInViewport();
+    await expect(page.locator('details[open] ol > li')).toHaveText([...steps]);
+    const out = page.locator('details[open] a');
+    if (link) {
+      await expect(out).toHaveText(link.label);
+      await expect(out).toHaveAttribute('href', link.href);
+      await expect(out).toHaveAttribute('target', '_blank');
+      await expect(out).toHaveAttribute('rel', 'noopener');
+    } else await expect(out).toHaveCount(0);
+    await fitsWidth(page);
+    await page.getByRole('link', { name: 'Back', exact: true }).click();
+    await expect(title(page, 'Settings')).toBeVisible();
+  }
+
+  await page.goto('/#/connections');
+  await expect(page.locator('details[open]')).toHaveCount(0);
+  await expect(page.getByText(guide.permissions)).toBeVisible();
+  await expect(page.getByText(guide.sync)).toBeVisible();
+  const [first, second] = [fold(page, providers[0].name), fold(page, providers[1].name)];
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(providers[0].steps[0])).toBeVisible();
+  await second.focus();
+  await page.keyboard.press('Space');
+  // Opening another never closes the first, so nothing jumps from under a finger.
+  await expect(page.locator('details[open]')).toHaveCount(2);
+  await page.keyboard.press('Space');
+  await expect(page.locator('details[open]')).toHaveCount(1);
+  await expect(second).toBeFocused();
+});
+
+test('someone without a library can start by connecting an app', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Which language are you learning?')).toBeVisible();
+  await fitsWidth(page);
+  await page.getByRole('link', { name: guide.footerLink }).click();
+  await expect(title(page, 'Connected apps')).toBeFocused();
+  await expect(button(page, guide.copyAddress)).toBeVisible();
+});
+
+for (const [how, act] of [
+  ['stall', (assistant: Assistant) => ['connections all', 'drafts all'].forEach((what) => assistant.stalls.add(what))],
+  ['fail', (assistant: Assistant) => (assistant.refuses = { 'connections all': 0, 'drafts all': 0 })],
+] as const) {
+  test(`setting up doesn’t wait for lists that ${how}`, async ({ page, assistant }) => {
+    act(assistant);
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void ((window as unknown as { copied: string }).copied = text) } }));
+    await page.goto('/#/connections?app=t3');
+    await expect(page.getByText(providers[1].steps[0])).toBeVisible();
+    await button(page, guide.copyPrompt).click();
+    expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(guide.tryPrompt);
+    if (how === 'fail') await expect(page.getByRole('alert')).toHaveText(['We couldn’t load your drafts.', 'We couldn’t load your apps.']);
+    else await expect(page.getByText('Loading…')).toHaveCount(2);
+  });
+}
+
+test('a list that stalls doesn’t hold up the other, and a waiting draft moves nothing', async ({ page, assistant }) => {
+  assistant.stalls.add('connections all').add('drafts all');
+  assistant.drafts.push(suggest());
+  await page.goto('/#/connections');
+  const address = page.getByText(guide.addressLabel, { exact: true });
+  await expect(address).toBeVisible();
+  const before = await address.boundingBox();
+  assistant.stalls.delete('drafts all');
+  await page.reload();
+  await button(page, 'Lesson drafts 1').click();
+  await expect(title(page, 'Lesson drafts')).toBeFocused();
+  await expect(title(page, 'Lesson drafts')).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'Review draft' })).toBeVisible();
+  await expect(page.getByText('Loading…')).toHaveCount(1);
+  await page.evaluate(() => scrollTo(0, 0));
+  expect(await address.boundingBox()).toEqual(before);
+});
+
+test('where copying isn’t allowed, the address is selected instead', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('No')) } }));
+  await page.goto('/#/connections');
+  await button(page, guide.copyAddress).click();
+  await expect(page.getByText(guide.copyFailed)).toBeVisible();
+  expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(await page.evaluate(() => `${location.origin}/api/mcp`));
+  await fitsWidth(page);
 });
 
 for (const [choice, allowed] of [['Allow full access', true], ['Cancel', false]] as const) {
@@ -196,6 +296,18 @@ test.describe('from outside', () => {
     await signIn(page, accounts);
     await expect(title(page, 'Connect Chat Example to Glean?')).toBeVisible();
     await expect(page.getByText(ANA.email, { exact: true })).toBeVisible();
+  });
+
+  test('signing in leads on to connecting an app, with nothing in the library yet', async ({ page, accounts, assistant }) => {
+    await page.goto('/#/connections?app=claude');
+    await expect(page.getByText(`Sign in to ${guide.signInPurpose}.`)).toBeVisible();
+    await fitsWidth(page);
+    expect(assistant.asked).toEqual([]);
+    await signIn(page, accounts);
+    await expect(title(page, 'Connected apps')).toBeVisible();
+    await expect(page.locator('details[open] summary')).toHaveText('Claude');
+    await expect(button(page, guide.copyAddress)).toBeVisible();
+    await expect(page.getByText(CALLBACK)).toBeVisible();
   });
 
   test('signing in leads on to a draft, which becomes the first lesson', async ({ page, accounts, assistant }) => {
@@ -396,6 +508,7 @@ test('it all fits a narrow phone with larger text', async ({ page, context, assi
   for (const [at, name] of [['connections', 'Copy address'], [`connect/${REQUEST}`, 'Allow full access'], [`draft/${draft.id}`, 'Add lesson']] as const) {
     await page.goto(`/#/${at}`);
     await expect(button(page, name)).toBeVisible();
+    if (at === 'connections') for (const summary of await page.locator('summary').all()) await summary.click();
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main :is(button, a, textarea, p, li, b, dd), .bar *')].filter((node) => {
       const { left, right, width } = node.getBoundingClientRect();
       return node.checkVisibility() && !node.closest('.hidden') && width > 0 && (left < -1 || right > innerWidth + 1 || (node.matches('textarea, button') && node.scrollHeight > node.clientHeight + 1));

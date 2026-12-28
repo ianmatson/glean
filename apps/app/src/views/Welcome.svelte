@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowRight } from '@lucide/svelte';
+  import { guide } from '../../../../packages/connection-guide/copy';
   import Front from '../components/Front.svelte';
   import Photo from '../components/Photo.svelte';
   import Rescue from '../components/Rescue.svelte';
@@ -34,7 +35,7 @@
     <span><b>Try a sample lesson</b><span class="soft small">Six everyday things in Indonesian</span></span>
   </a>
   <SyncHere />
-  {#snippet foot()}<a href="#/settings">Restore a backup</a>{/snippet}
+  {#snippet foot()}<div class="ways"><a href="#/settings">Restore a backup</a><a href="#/connections">{guide.footerLink}</a></div>{/snippet}
 </Front>
 <div class="wrap rescue"><Rescue /></div>
 
@@ -45,6 +46,7 @@
   .one { width: 58px; height: 58px; border-radius: 50%; overflow: hidden; background: var(--sunken); outline: 3px solid var(--paper); transition: transform 0.42s var(--settle); }
   .one + .one { margin-left: -18px; }
   @media (hover: hover) { .sample:hover b { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; } .sample:hover .one { transform: translateX(calc((var(--n) - 1) * 5px)); } }
+  .ways { display: flex; flex-wrap: wrap; gap: 0 28px; }
   .rescue { padding-bottom: 24px; }
   .rescue:not(:has(section)) { display: none; }
   @media (max-width: 480px) { .one { width: 50px; height: 50px; } }

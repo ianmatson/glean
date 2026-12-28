@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Download, Upload } from '@lucide/svelte';
+  import { guide, providers } from '../../../../packages/connection-guide/copy';
   import { size } from '../components/CloudStorage.svelte';
   import Pick from '../components/Pick.svelte';
   import SignOut from '../components/SignOut.svelte';
@@ -14,6 +15,7 @@
   import { attempt, discard } from '../lib/notice.svelte';
   import { offline } from '../lib/offline.svelte';
   import { prefs, RATES } from '../lib/prefs.svelte';
+  import { path } from '../lib/route.svelte';
   import { saveBackup } from '../lib/save';
   import { storageCopy } from '../lib/storage-copy';
   import { SAMPLE_LANGUAGE, SAMPLE_LESSONS } from '../lib/sample';
@@ -85,8 +87,14 @@
   </section>
 
   <section aria-labelledby="connected">
-    <div class="about"><h2 id="connected">Connected apps</h2><p>Create lessons, practice and manage your library from other apps.</p></div>
-    <div class="card"><div class="row"><a class="btn on-raised" href="#/connections">Connections and drafts</a></div></div>
+    <div class="about"><h2 id="connected">Connected apps</h2><p>{guide.settingsIntro}</p></div>
+    <div class="card">
+      <div class="apps">
+        <p class="soft small" id="set-up">{guide.setupHeading}</p>
+        <ul class="row" aria-labelledby="set-up">{#each providers as { id, name } (id)}<li><a class="btn small on-raised" href={path('connections', { app: id })}>{name}</a></li>{/each}</ul>
+      </div>
+      <div class="row"><a class="btn on-raised" href="#/connections">Connections and drafts</a></div>
+    </div>
   </section>
 
   {#await unclaimed then found}
@@ -179,6 +187,7 @@
   .list { gap: 4px; padding-block: 14px; }
   .line { display: grid; line-height: 1.4; }
   .email { overflow-wrap: anywhere; }
+  .apps { display: grid; gap: 8px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
   .result:empty { display: none; }
   .result { padding: 12px 18px; border-radius: 16px; background: var(--paper); font-weight: 500; }

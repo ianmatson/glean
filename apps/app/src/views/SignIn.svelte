@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ArrowRight } from '@lucide/svelte';
   import { onMount } from 'svelte';
+  import { guide } from '../../../../packages/connection-guide/copy';
   import Front from '../components/Front.svelte';
   import { account, CODE_LIFE, CODE_TRIES } from '../lib/account.svelte';
   import { ApiError } from '../lib/api';
@@ -44,8 +45,8 @@
   // Settled when it opens, so it doesn't change under someone who is already typing.
   const why = account.closed === 'out' || account.closed === 'ended' ? account.closed : account.seen;
   const { title, lead: usual } = HELLO[why === 'nobody' && router.route.name === 'sample' ? 'sample' : why];
-  /** Someone sent here by another app should see that they're still on the way. */
-  const on = { connect: 'connect your app', draft: 'review your draft' }[router.route.name as string];
+  /** Someone sent here by another app, or to connect one, should see that they're still on the way. */
+  const on = { connect: 'connect your app', draft: 'review your draft', connections: guide.signInPurpose }[router.route.name as string];
   const lead = !on || (why !== 'nobody' && why !== 'someone') ? usual : why === 'someone' ? `Use the same email to ${on}.` : `Sign in to ${on}.`;
 
   onMount(() => {

@@ -123,6 +123,26 @@ button {
 }
 @media (forced-colors: active) { .pill { border: 1px solid; } }
 
+/* A message that comes up over the page, wherever it is scrolled to. */
+.notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 3;
+  padding: 14px 22px;
+  border-radius: 99px;
+  background: var(--ink);
+  outline: 3px solid var(--paper); /* it can come up over a dark section */
+  color: var(--paper);
+  font-size: 15px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  translate: -50% 12px;
+  transition: opacity 140ms ease-out, translate var(--settle), visibility 0s 140ms;
+}
+.notice.shown { opacity: 1; visibility: visible; translate: -50% 0; transition-delay: 0s; }
+
 /* Read out, not shown. */
 .sr {
   position: absolute;

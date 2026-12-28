@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { guide, providers } from '../../../../packages/connection-guide/copy';
 import { ANA } from './accounts';
 import { activity, button, expect, fakeMicrophone, newLesson, record, signIn, signOut, test, tiles } from './helpers';
 
@@ -32,6 +33,17 @@ test('one visit is enough to work without a connection', async ({ page, context 
     await expect(file.getByText(words).first()).toBeVisible();
   }
   expect(outside).toEqual([]);
+});
+
+test('how to connect an app can be read without a connection', async ({ page, context }) => {
+  await page.goto('/#/settings');
+  await saved(page);
+  await context.setOffline(true);
+  await page.goto('/#/connections?app=chatgpt');
+  await page.reload();
+  await expect(page.getByText(providers[0].steps[0])).toBeVisible();
+  await expect(button(page, guide.copyAddress)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(['Go online to load your drafts.', 'Go online to load your apps.']);
 });
 
 test('a lesson made without a connection is there the next time, with or without one', async ({ page, context }) => {

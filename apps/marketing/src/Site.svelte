@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { guide } from '../../../packages/connection-guide/copy';
   import { APP_URL, appUrl } from './app-url';
   import Begin from './Begin.svelte';
+  import Connect from './Connect.svelte';
   import Hero from './Hero.svelte';
   import Practice from './Practice.svelte';
   import Routine from './Routine.svelte';
@@ -32,12 +34,14 @@
   <Story />
   <Spelling />
   <Yours />
+  <Connect {app} />
   <Begin {app} />
 </main>
 
 <footer>
   <Wordmark still />
   <nav aria-label="About this site">
+    <a href="#connect">{guide.footerLink}</a>
     <a href="/demo/credits.txt">Credits</a>
     <a href="/licenses.txt">Licenses</a>
   </nav>
@@ -66,26 +70,11 @@
   footer :global(.wordmark) { width: 76px; }
   nav { display: flex; gap: 8px; margin-right: -12px; }
   nav a { padding: 12px; border-radius: 8px; color: var(--ink-2); font-size: 15px; text-decoration: none; }
+  @media (max-width: 480px) {
+    footer { flex-direction: column; align-items: flex-start; gap: 12px; }
+    nav { flex-wrap: wrap; gap: 0; margin: 0 -12px; }
+  }
   @media (hover: hover) {
     nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
   }
-
-  .notice {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    z-index: 3;
-    padding: 14px 22px;
-    border-radius: 99px;
-    background: var(--ink);
-    outline: 3px solid var(--paper); /* it can come up over a dark section */
-    color: var(--paper);
-    font-size: 15px;
-    white-space: nowrap;
-    opacity: 0;
-    visibility: hidden;
-    translate: -50% 12px;
-    transition: opacity 140ms ease-out, translate var(--settle), visibility 0s 140ms;
-  }
-  .notice.shown { opacity: 1; visibility: visible; translate: -50% 0; transition-delay: 0s; }
 </style>
