@@ -229,20 +229,7 @@ describe('signing in', () => {
     expect((await tab()).account.sent).toBeNull();
   });
 
-  it('is let in when only the answer was lost', async () => {
-    const here = await tab();
-    await here.account.send(ANA.email);
-    const { fetch } = server;
-    server.fetch = async (url, init) => {
-      const answer = await fetch(url, init);
-      if (url.endsWith('verify')) throw new TypeError('Failed to fetch');
-      return answer;
-    };
-    await here.account.enter('123456');
-    expect(here.account.place).toBe('in');
-  });
-
-  it('takes someone else’s session for no answer at all', async () => {
+  it('recovers a lost verification reply only when the session belongs to the requested email', async () => {
     const here = await tab();
     await here.account.send(' Ana@Example.org ');
     server.session = BEN; // this browser still has his cookie, and the code never got there

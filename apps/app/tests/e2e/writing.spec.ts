@@ -49,10 +49,12 @@ test('undo in a transcript holds, even against a save that was already on its wa
   await page.waitForTimeout(850); // on its way
   await page.keyboard.press('ControlOrMeta+z');
   await expect(line(2)).toHaveValue('');
+  await expect(line(2)).toBeFocused();
   await page.waitForTimeout(600);
   await expect(line(2)).toHaveValue('');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(line(2)).toHaveCount(0);
+  await expect(button(page, 'Ask about “quietly”')).toBeVisible(); // back where the writing was
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(line(2)).toHaveValue('Then the wind came');

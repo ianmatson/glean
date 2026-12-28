@@ -130,6 +130,7 @@ test.describe('signing in for the first time', () => {
 
     // Someone else starts with sync on, and with nothing of Ana's.
     await signIn(page, accounts, BEN);
+    await expect(page.getByText('No synced lessons yet.')).toBeVisible();
     await page.goto('/#/settings');
     await is(page, 'synced');
     await expect(state(page)).toContainText('No lessons to download.');
@@ -235,18 +236,6 @@ test('it never says it’s up to date while something is still on its way', asyn
   const all = await said.jsonValue();
   expect(all.at(-1)).toBe('synced');
   expect(all.slice(0, -1)).not.toContain('synced');
-});
-
-test('a device with nothing on it says where lessons from another one are', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByText('No synced lessons yet.')).toBeVisible();
-  await page.getByRole('link', { name: 'Pause sync in Settings' }).click();
-  await is(page, 'synced');
-  await expect(state(page)).toContainText('No lessons to download. Check that sync is on where you created them.');
-  await button(page, 'Pause').click();
-  await is(page, 'paused');
-  await page.goto('/#/');
-  await expect(page.getByRole('link', { name: 'Sync settings' })).toBeVisible();
 });
 
 test('a session that ended while syncing picks up again after signing in', async ({ page, accounts }) => {

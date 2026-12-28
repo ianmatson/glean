@@ -181,10 +181,6 @@ test('only recognized callbacks get built-in consent labels', async () => {
     const info = await start({}, callback)
     const response = await browser(info.path, alice, info.cookie)
     assert.deepEqual(await response.json(), { client: label, redirectOrigin: new URL(callback).origin, libraryAccess: true })
-    const params = await consent(info, false)
-    assert.equal(params.get('error'), 'access_denied')
-    assert.equal(params.has('code'), false)
-    assert.equal((await browser(info.path, alice, info.cookie, { allow: true, libraryAccess: true })).status, 404)
   }
   for (const callback of [
     'https://chatgpt.com.example/connector_platform_oauth_redirect', 'http://localhost.example:8080/',
@@ -348,6 +344,12 @@ test('the migration disables old requests, codes and tokens while preserving cli
 })
 
 test('browser binding, session, same origin, account check, exact decision and one-time consumption are required', async () => {
+  const declined = await start()
+  const params = await consent(declined, false)
+  assert.equal(params.get('error'), 'access_denied')
+  assert.equal(params.has('code'), false)
+  assert.equal((await browser(declined.path, alice, declined.cookie, { allow: true, libraryAccess: true })).status, 404)
+
   const info = await start()
   assert.equal((await request(info.path)).status, 401)
   assert.equal((await browser(info.path, alice)).status, 404)

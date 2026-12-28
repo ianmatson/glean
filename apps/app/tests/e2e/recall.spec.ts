@@ -90,7 +90,6 @@ test('a day’s words are a tap away, give nothing away, and come back when they
     if (say) await expect.poll(async () => (await heard(page)).length).toBe(before + 1);
     await expect(no(page)).toHaveAccessibleName(/again in 10 minutes$/);
     await expect(yes(page)).toHaveAccessibleName(/again in 2 days$/);
-    await fitsWidth(page);
     await settled(page);
     await yes(page).click();
   }

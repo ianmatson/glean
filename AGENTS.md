@@ -8,3 +8,9 @@
 - Require the same verified email sign-in for everyone who opens the app. Keep the public demo independent. After sign-in, recording and review must work offline without a running model. Test account isolation, offline behavior and recovery whenever storage changes. Never attach email addresses to recordings, exports or training data.
 - Run `npm run verify` before handoff. The two Cloudflare builds are independent. Verification uses dry runs and must leave live DNS and deployments alone.
 - Every push to `main` triggers a production release. Check the [workflow](.github/workflows/glean.yml) and [release guide](docs/releases.md) before changing deployment behavior. Let CI deploy the tested artifact and keep Cloudflare credentials out of build and test steps.
+
+## Which tests to keep
+
+Add or keep a test only when you can name a plausible mistake a future agent could make and the consequence the test would catch. Prefer the smallest reliable check of that behavior. Keep a regression test when a real bug is easy to reintroduce.
+
+Skip tests written just to increase coverage or test counts. Cut checks that mirror implementation details, compare a value to its own source, or repeat a failure another test already catches just as well. Keep additional browsers, inputs or test layers when they expose a distinct risk. If a useful test flakes, fix the cause or replace it with a reliable check of the same risk.

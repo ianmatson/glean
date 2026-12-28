@@ -1,13 +1,8 @@
 import { expect, it } from 'vitest';
 import { appUrl } from '../src/app-url';
 
-it.each([
-  ['https:', 'glean.ianm.app', '', 'https://app.glean.ianm.app/'],
-  ['https:', 'some-preview.example', '', 'https://app.glean.ianm.app/'],
-  ['https:', 'localhost.example', '', 'https://app.glean.ianm.app/'],
-  ['http:', 'localhost', '5174', 'http://localhost:5173/'],
-  ['http:', '127.0.0.1', '5174', 'http://127.0.0.1:5173/'],
-  ['http:', 'localhost', '4174', 'http://localhost:4173/'],
-])('from %s//%s:%s opens %s', (protocol, hostname, port, expected) => {
-  expect(appUrl({ protocol, hostname, port })).toBe(expected);
+// The preview build on 4174 is covered by the links in tests/e2e.
+it('opens the published app from the published site, and the local one while developing', () => {
+  expect(appUrl({ protocol: 'https:', hostname: 'glean.ianm.app', port: '' })).toBe('https://app.glean.ianm.app/');
+  expect(appUrl({ protocol: 'http:', hostname: 'localhost', port: '5174' })).toBe('http://localhost:5173/');
 });

@@ -7,8 +7,8 @@ import { button, expect, test } from './helpers';
  */
 const PHONES = {
   'a phone': { width: 390, showing: 664, away: 745 },
-  'a small phone': { width: 320, showing: 454, away: 535 },
   'a phone on its side': { width: 844, showing: 340, away: 390 },
+  // Wider than it's tall until its bars are away.
   'a phone that unfolds': { width: 673, showing: 640, away: 720 },
 };
 const UPRIGHT = PHONES['a phone'];
@@ -81,22 +81,22 @@ test.beforeEach(async ({ page }) => {
 test.describe('on a phone', () => {
   test.beforeEach(({}, { project }) => test.skip(project.name === 'tablet', 'The phone has the same browser.'));
 
-  for (const [name, { width, showing, away }] of Object.entries(PHONES)) {
-    for (const [how, first, then] of [['showing', showing, away], ['away', away, showing]] as const) {
-      test(`pictures hold still on ${name} that opened with its browser’s bars ${how}`, async ({ page }) => {
-        test.slow(true, 'It opens every screen afresh.');
-        for (const address of Object.keys(SCREENS)) {
-          await open(page, address, width, first);
-          const before = await pictures(page);
-          await page.setViewportSize({ width, height: then });
-          expect(await pictures(page), address).toEqual(before);
-          await page.setViewportSize({ width, height: first });
-          expect(await pictures(page), address).toEqual(before);
-          await resize(page, width, then);
-          expect(await pictures(page), address).toEqual(before);
-        }
-      });
-    }
+  for (const [name, how] of [['a phone', 'showing'], ['a phone', 'away'], ['a phone on its side', 'showing'], ['a phone that unfolds', 'showing']] as const) {
+    test(`pictures hold still on ${name} that opened with its browser’s bars ${how}`, async ({ page }) => {
+      test.slow(true, 'It opens every screen afresh.');
+      const { width, showing, away } = PHONES[name];
+      const [first, then] = how === 'showing' ? [showing, away] : [away, showing];
+      for (const address of Object.keys(SCREENS)) {
+        await open(page, address, width, first);
+        const before = await pictures(page);
+        await page.setViewportSize({ width, height: then });
+        expect(await pictures(page), address).toEqual(before);
+        await page.setViewportSize({ width, height: first });
+        expect(await pictures(page), address).toEqual(before);
+        await resize(page, width, then);
+        expect(await pictures(page), address).toEqual(before);
+      }
+    });
   }
 
   test('nothing is out of reach when the bars come back over a screen that opened without them', async ({ page }) => {

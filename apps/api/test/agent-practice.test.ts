@@ -28,7 +28,7 @@ function setup(...items: Item[]) {
   const call = fixture(rows, practiceTools)
   const queue = async (options = {}) => (await call('get_recall_queue', { ...scope, ...options })).queue as Array<{
     prompt: { itemId: string, direction: string, previousAttemptId: string | null }, fresh: boolean,
-    front: object, answer?: object, intervalsMs: object,
+    front: object, answer?: object, intervalsMs: Record<'again' | 'hard' | 'good', number>,
   }>
   return { rows, call, queue }
 }
@@ -72,28 +72,30 @@ test('Each rating updates the correct FSRS direction once, keeps checked evidenc
   const original = structuredClone(word)
   const [first] = await queue()
   assert.ok(first)
-  assert.deepEqual(first.intervalsMs, { again: 600_000, hard: 900_000, good: 48 * hour })
   await assert.rejects(call('grade_recall', { prompt: first.prompt, grade: 'easy' }))
   await assert.rejects(call('grade_recall', { prompt: first.prompt, grade: 'good', checked: true }))
   const graded = await call('grade_recall', { prompt: first.prompt, grade: 'good' })
-  assert.equal(graded.nextAt, at + 12 * hour)
   assert.deepEqual(graded.attempt, word.recall?.[0])
-  assert.equal(word.recall?.[0]?.due, at + 48 * hour)
+  // The preview is for this direction. The other direction comes due earlier.
+  const due = at + first.intervalsMs.good
+  assert.equal(word.recall?.[0]?.due, due)
+  assert.ok(typeof graded.nextAt === 'number' && graded.nextAt > at && graded.nextAt < due)
   assert.deepEqual(await queue(), [])
   await assert.rejects(call('grade_recall', { prompt: first.prompt, grade: 'again' }), { code: 'stale_prompt' })
   const progress = await call('get_progress', scope)
   assert.deepEqual(progress.counts, { items: 1, recorded: 0, written: 1, checked: 1, flagged: 0 })
-  assert.deepEqual(progress.recall, { fresh: 0, due: 0, scheduled: 1, within24Hours: 1, within7Days: 1, nextAt: at + 12 * hour })
-  now = at + 12 * hour
+  assert.deepEqual(progress.recall, { fresh: 0, due: 0, scheduled: 1, within24Hours: 1, within7Days: 1, nextAt: graded.nextAt })
+  now = graded.nextAt
   const [second] = await queue()
-  assert.equal(second?.prompt.direction, 'say')
-  assert.equal(second?.prompt.previousAttemptId, word.recall?.[0]?.id)
-  assert.equal(second?.fresh, false)
-  await call('grade_recall', { prompt: second!.prompt, grade: 'hard' })
+  assert.ok(second)
+  assert.equal(second.prompt.direction, 'say')
+  assert.equal(second.prompt.previousAttemptId, word.recall?.[0]?.id)
+  assert.equal(second.fresh, false)
+  await call('grade_recall', { prompt: second.prompt, grade: 'hard' })
   const { recall, ...rest } = word
   assert.deepEqual(rest, original)
   assert.deepEqual(recall?.map(row => row.direction), ['listen', 'say'])
-  assert.equal(recall?.[1]?.due, now + 900_000)
+  assert.equal(recall?.[1]?.due, now + second.intervalsMs.hard)
   assert.deepEqual(checkRows(rows, new Map()).items, rows.items)
 })
 
@@ -103,9 +105,9 @@ test('A missed card can be retried once before it is due, with a short interval 
   for (const grade of ['again', 'good']) {
     const word = item('one')
     const { call, queue } = setup(word)
-    const { prompt } = (await queue())[0]!
+    const { prompt, intervalsMs } = (await queue())[0]!
     const missed = await call('grade_recall', { prompt, grade: 'again' })
-    assert.equal(missed.nextAt, now + 600_000)
+    assert.equal(missed.nextAt, now + intervalsMs.again)
     assert.deepEqual(await queue(), [])
     now += 60_000
     const second = await call('grade_recall', { prompt: missed.retry, grade })

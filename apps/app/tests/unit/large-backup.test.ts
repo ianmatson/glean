@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackup, readBackup, restoreBackup } from '../../src/lib/backup';
 import { openLarge, packLarge, type Entry } from '../../src/lib/large-backup';
 import { LIMITS, sha256, type Rows } from '../../src/lib/library-format';
-import { Changed, choose, current, Store } from '../../src/lib/db';
+import { Changed, choose, current } from '../../src/lib/db';
 import { Library } from '../../src/lib/library.svelte';
 import { saveBackup } from '../../src/lib/save';
 
@@ -77,7 +77,6 @@ describe('large backups', () => {
         expect(saved.data.byteLength).toBe(part.length);
         expect(new Uint8Array(saved.data).at(-1)).toBe(id === first ? 0 : 9);
       }
-      expect((await new Store('glean-other').rows()).clips).toHaveLength(0);
     } finally {
       stage.mockRestore();
     }

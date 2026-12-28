@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Page, Route } from '@playwright/test';
-import { guide, providers } from '../../../../packages/connection-guide/copy';
 import { ANA } from './accounts';
 import { button, expect, fitsWidth, newLesson, paste, signIn, signOut, test as base } from './helpers';
 
@@ -85,7 +84,6 @@ const title = (page: Page, name: string) => page.getByRole('heading', { name, ex
 const cue = (page: Page, n: number) => page.getByLabel(`Your reminder, ${n}`, { exact: true });
 const said = (page: Page, n: number) => page.getByLabel(`What they say, ${n}`, { exact: true });
 const add = (page: Page) => button(page, 'Add lesson');
-const fold = (page: Page, name: string) => page.locator('summary').filter({ hasText: name });
 const lessonName = (page: Page) => page.getByLabel('Lesson name');
 /** Nothing too small to tap, and one main heading. */
 const small = (page: Page) => page.evaluate(() => [
@@ -106,21 +104,15 @@ test('settings lead to the address to copy, the drafts that wait and the apps th
   await button(page, 'Copy address').click();
   await expect(button(page, 'Copied')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(address);
-  // One prompt to start with, and three more to open.
-  await expect(button(page, 'Copy prompt')).toHaveCount(1);
-  for (const what of ['Make a lesson', 'Practice', 'Build your own']) await fold(page, what).click();
-  await expect(button(page, 'Copy prompt')).toHaveCount(4);
-  for (const { name } of providers) await fold(page, name).click();
   // Whatever an app calls itself is only text.
   await expect(page.getByText('<b>Glean</b> support', { exact: true }).first()).toBeVisible();
   // Two connections of one app are told apart by when they were made.
   await expect(page.getByText(/^Connected .+\d:\d\d/)).toHaveCount(2);
-  await expect(page.getByText('If an app stops working, remove Glean from that app and add it again.')).toBeVisible();
   await fitsWidth(page);
   expect(await small(page)).toEqual([]);
 
   await button(page, 'Disconnect Chat Example').click();
-  await expect(page.getByRole('dialog')).toContainText('This closes one connection. Other connections stay active. Disconnecting won’t undo changes or remove downloaded files.');
+  await expect(page.getByRole('dialog')).toContainText('Other connections stay active.');
   await button(page.getByRole('dialog'), 'Stay connected').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(assistant.apps).toHaveLength(2);
@@ -153,62 +145,25 @@ test('a list that can’t be loaded says so, and the other one still shows', asy
   await expect(page.getByText('No drafts to review.')).toBeVisible();
 });
 
-test('settings open the steps for one app, which can be browsed by keyboard and copied from', async ({ page }) => {
-  await page.goto('/#/settings');
-  await expect(page.getByText(guide.settingsIntro)).toBeVisible();
-  for (const { name, steps, link } of providers) {
-    await page.getByRole('list', { name: guide.setupHeading }).getByRole('link', { name, exact: true }).click();
-    await expect(title(page, 'Connected apps')).toBeFocused();
-    // Only the one that was asked for is open.
-    await expect(page.locator('details[open]')).toHaveCount(1);
-    await expect(page.locator('details[open] summary')).toBeInViewport();
-    await expect(page.locator('details[open] ol > li')).toHaveText([...steps]);
-    const out = page.locator('details[open] a');
-    if (link) {
-      await expect(out).toHaveText(link.label);
-      await expect(out).toHaveAttribute('href', link.href);
-      await expect(out).toHaveAttribute('target', '_blank');
-      await expect(out).toHaveAttribute('rel', 'noopener');
-    } else await expect(out).toHaveCount(0);
-    await fitsWidth(page);
-    await page.getByRole('link', { name: 'Back', exact: true }).click();
-    await expect(title(page, 'Settings')).toBeVisible();
-  }
-
-  await page.goto('/#/connections');
-  await expect(page.locator('details[open]')).toHaveCount(0);
-  await expect(page.getByText(guide.permissions)).toBeVisible();
-  await expect(page.getByText(guide.sync)).toBeVisible();
-  const [first, second] = [fold(page, providers[0].name), fold(page, providers[1].name)];
-  await first.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByText(providers[0].steps[0])).toBeVisible();
-  await second.focus();
-  await page.keyboard.press('Space');
-  // Opening another never closes the first, so nothing jumps from under a finger.
-  await expect(page.locator('details[open]')).toHaveCount(2);
-  await page.keyboard.press('Space');
-  await expect(page.locator('details[open]')).toHaveCount(1);
-  await expect(second).toBeFocused();
-});
-
 test('someone without a library can start by connecting an app', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByLabel('Which language are you learning?')).toBeVisible();
   await fitsWidth(page);
-  await page.getByRole('link', { name: guide.footerLink }).click();
+  await page.getByRole('link', { name: 'Connect an AI app' }).click();
   await expect(title(page, 'Connected apps')).toBeFocused();
-  await expect(button(page, guide.copyAddress)).toBeVisible();
+  await expect(button(page, 'Copy address')).toBeVisible();
 });
 
-test('steps picked in settings are clear of the bar at the bottom, with the address still in view', async ({ page }) => {
+test('settings open the steps for one app, clear of the bar at the bottom and with the address still in view', async ({ page }) => {
   await page.goto('/#/sample');
   await expect(lessonName(page)).toBeVisible();
-  for (const { name } of providers) {
+  // The first and the last in the list: how far down they are is what matters.
+  for (const name of ['ChatGPT', 'Other apps']) {
     await page.goto('/#/settings');
-    await page.getByRole('list', { name: guide.setupHeading }).getByRole('link', { name, exact: true }).click();
+    await page.getByRole('list', { name: 'Set up a connection' }).getByRole('link', { name, exact: true }).click();
     await expect(title(page, 'Connected apps')).toBeFocused();
-    await expect(button(page, guide.copyAddress)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('details[open] summary')).toHaveText(name);
+    await expect(button(page, 'Copy address')).toBeInViewport({ ratio: 1 });
     // The first step can be read, not just the name.
     await expect.poll(() => page.locator('details[open] ol > li').first().evaluate((step) => {
       const { left, bottom } = step.getBoundingClientRect();
@@ -217,28 +172,13 @@ test('steps picked in settings are clear of the bar at the bottom, with the addr
   }
 });
 
-for (const [how, act] of [
-  ['stall', (assistant: Assistant) => ['connections all', 'drafts all'].forEach((what) => assistant.stalls.add(what))],
-  ['fail', (assistant: Assistant) => (assistant.refuses = { 'connections all': 0, 'drafts all': 0 })],
-] as const) {
-  test(`setting up doesn’t wait for lists that ${how}`, async ({ page, assistant }) => {
-    act(assistant);
-    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void ((window as unknown as { copied: string }).copied = text) } }));
-    await page.goto('/#/connections?app=t3');
-    await expect(page.getByText(providers[1].steps[0])).toBeVisible();
-    await button(page, guide.copyPrompt).click();
-    expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(guide.tryPrompt);
-    if (how === 'fail') await expect(page.getByRole('alert')).toHaveText(['We couldn’t load your drafts.', 'We couldn’t load your apps.']);
-    else await expect(page.getByText('Loading…')).toHaveCount(2);
-  });
-}
-
-test('a list that stalls doesn’t hold up the other, and a waiting draft moves nothing', async ({ page, assistant }) => {
+test('lists that stall hold up neither the setup nor each other, and a waiting draft moves nothing', async ({ page, assistant }) => {
   assistant.stalls.add('connections all').add('drafts all');
   assistant.drafts.push(suggest());
-  await page.goto('/#/connections');
-  const address = page.getByText(guide.addressLabel, { exact: true });
-  await expect(address).toBeVisible();
+  await page.goto('/#/connections?app=t3');
+  await expect(page.locator('details[open] ol > li').first()).toBeVisible();
+  const address = page.getByText('MCP server address', { exact: true });
+  await page.evaluate(() => scrollTo(0, 0));
   const before = await address.boundingBox();
   assistant.stalls.delete('drafts all');
   await page.reload();
@@ -254,8 +194,8 @@ test('a list that stalls doesn’t hold up the other, and a waiting draft moves 
 test('where copying isn’t allowed, the address is selected instead', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('No')) } }));
   await page.goto('/#/connections');
-  await button(page, guide.copyAddress).click();
-  await expect(page.getByText(guide.copyFailed)).toBeVisible();
+  await button(page, 'Copy address').click();
+  await expect(page.getByText('Copy the selected text manually.')).toBeVisible();
   expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(await page.evaluate(() => `${location.origin}/api/mcp`));
   await fitsWidth(page);
 });
@@ -267,12 +207,8 @@ for (const [choice, allowed] of [['Allow full access', true], ['Cancel', false]]
     await expect(page.getByText(CALLBACK, { exact: true })).toBeVisible();
     await expect(page.getByText(ANA.email, { exact: true })).toBeVisible();
     await expect(page.getByText('This app will have full access to your synced library.')).toBeVisible();
-    await expect(page.locator('main').getByRole('listitem')).toHaveText([
-      'Read and download everything, including photos and recordings',
-      'Create, edit and delete lessons, and add recordings',
-      'Run practice and save your results',
-      'Send lesson drafts for you to review',
-    ]);
+    // Whoever says yes has been told that it includes this.
+    await expect(page.locator('main')).toContainText(/delete lessons/);
     await fitsWidth(page);
     expect(assistant.decision).toBeUndefined();
     await button(page, choice).click();
@@ -316,13 +252,13 @@ test.describe('from outside', () => {
 
   test('signing in leads on to connecting an app, with nothing in the library yet', async ({ page, accounts, assistant }) => {
     await page.goto('/#/connections?app=claude');
-    await expect(page.getByText(`Sign in to ${guide.signInPurpose}.`)).toBeVisible();
+    await expect(page.getByText('Sign in to manage your connected apps.')).toBeVisible();
     await fitsWidth(page);
     expect(assistant.asked).toEqual([]);
     await signIn(page, accounts);
     await expect(title(page, 'Connected apps')).toBeVisible();
     await expect(page.locator('details[open] summary')).toHaveText('Claude');
-    await expect(button(page, guide.copyAddress)).toBeVisible();
+    await expect(button(page, 'Copy address')).toBeVisible();
     await expect(page.getByText(CALLBACK)).toBeVisible();
   });
 

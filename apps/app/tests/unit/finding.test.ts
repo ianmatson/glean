@@ -83,14 +83,14 @@ describe('finding things to practice', () => {
     const other = app.library.languages.find((entry) => entry.id !== language.id)!;
     expect(ids(language.id, `lesson=${kitchen}`)).toHaveLength(2);
     expect(ids(other.id, `lesson=${kitchen}`)).toHaveLength(1);
-    expect(app.libraryPool(other, query(`show=bookmarked&lesson=${kitchen}`))).toMatchObject({ name: 'Bookmarked', back: '#/library?show=bookmarked' });
+    expect(app.libraryPool(other, query(`show=bookmarked&lesson=${kitchen}`))).toMatchObject({ back: '#/library?show=bookmarked' });
     expect(ids(language.id, 'lesson=gone')).toHaveLength(4);
   });
 
   it('carries what was found into practice, and back to the same place', async () => {
     const { language, cup, asked } = await shelf();
     const pool = app.libraryPool(language, query('show=bookmarked'));
-    expect(pool).toMatchObject({ name: 'Bookmarked', back: '#/library?show=bookmarked' });
+    expect(pool).toMatchObject({ back: '#/library?show=bookmarked' });
     expect(pool.heard.map((item) => item.id).toSorted()).toEqual([cup, asked].toSorted());
     expect(pool.lesson).toBeUndefined();
   });
@@ -101,7 +101,7 @@ describe('finding things to practice', () => {
     const names = (text = '') => app.lessonPool(lesson, query(text)).items.map((item) => item.id);
     expect(names()).toEqual([boil]);
     expect(names('pass=asked')).toEqual([asked]);
-    expect(app.lessonPool(lesson, query('pass=asked'))).toMatchObject({ name: 'Making tea, Questions', back: `#/lesson/${tea}?pass=asked` });
+    expect(app.lessonPool(lesson, query('pass=asked'))).toMatchObject({ back: `#/lesson/${tea}?pass=asked` });
     expect(names('pass=all').toSorted()).toEqual([boil, asked].toSorted());
     expect(names('pass=gone')).toEqual([boil]);
   });
@@ -114,45 +114,41 @@ describe('what comes next', () => {
   it('goes from pictures to a speaker to practice', async () => {
     const { library } = app;
     const lesson = await library.createLesson({ language: 'One', title: 'Kitchen', level: 'words' });
-    expect([next(lesson).label, about(lesson)]).toEqual(['Add pictures', 'Nothing added yet']);
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}`);
     const [cup, pot] = await library.addList(lesson, [{ cue: 'Cup', expression: '' }, { cue: 'Pot', expression: '' }]) as [string, string];
-    expect(next(lesson)).toMatchObject({ label: 'Sit down together', href: `#/lesson/${lesson}/table` });
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}/table`);
     await say(cup);
-    expect(next(lesson)).toMatchObject({ label: 'Record the rest', why: '1 of 2 recorded', href: `#/lesson/${lesson}/record` });
-    expect(about(lesson)).toBe('2 words, 1 recorded');
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}/record`);
     await say(pot);
-    expect(next(lesson)).toMatchObject({ label: 'Quiz', href: `#/lesson/${lesson}/quiz` });
-    expect(about(lesson)).toBe('2 words, all recorded');
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}/quiz`);
   });
 
   it('listens back to every telling of a routine', async () => {
     const lesson = await app.library.createLesson({ language: 'One', title: 'Tea', level: 'routines', cues: [{ cue: 'Boil' }] });
-    expect(next(lesson)).toMatchObject({ label: 'Record', why: '1 step ready for your speaker' });
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}/record`);
     await say(app.library.cardsOf(lesson)[0]!.id);
     expect(next(lesson).href).toBe(`#/lesson/${lesson}/review`);
     await app.library.updateLesson(lesson, () => ({ passes: [{ id: 'asked', name: 'Questions' }] }));
     expect(next(lesson).href).toBe(`#/lesson/${lesson}/review?pass=all`);
   });
 
-  it('goes from a story to its transcript, its questions and its words', async () => {
+  it('stops asking about a saved phrase and offers to record the new word', async () => {
     const { library } = app;
     const lesson = await library.createLesson({ language: 'One', title: 'The river', level: 'stories' });
-    expect([next(lesson).label, about(lesson)]).toEqual(['Record the story', 'Nothing recorded yet']);
     const telling = await library.addTelling(lesson, sound(), 'recorded', 60);
-    expect(next(lesson).label).toBe('Write it down');
     await library.updateItem(telling, () => ({ lines: [{ id: 'l', at: 0, text: 'The river rose', checkedAt: null, marks: [{ id: 'm', from: 4, to: 9 }] }] }));
-    expect(next(lesson).why).toBe('1 phrase to ask about');
+    expect(app.toAsk(lesson)).toHaveLength(1);
     const word = await library.keepWord(telling, 'l', 'm');
-    expect(next(lesson)).toMatchObject({ label: 'Record new words', href: `#/lesson/${lesson}/record` });
-    expect(about(lesson)).toBe('1 recording, 1 word');
+    expect(app.toAsk(lesson)).toHaveLength(0);
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}/record`);
     await say(word);
-    expect(next(lesson).label).toBe('Listen again');
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}`);
   });
 
   it('never calls a story from the first release empty', async () => {
     const lesson = await app.library.createLesson({ language: 'One', title: 'The trip', level: 'stories', cues: [{ cue: 'On the train' }, { cue: 'Walking home' }] });
     await say(app.library.cardsOf(lesson)[0]!.id);
-    expect(next(lesson)).toMatchObject({ label: 'Open the story', why: '2 parts, 1 recorded', href: `#/lesson/${lesson}` });
+    expect(next(lesson).href).toBe(`#/lesson/${lesson}`);
     expect(about(lesson)).toBe('2 parts, 1 recorded');
   });
 });

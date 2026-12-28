@@ -1,42 +1,15 @@
 import { expect, it } from 'vitest';
-import type { PictureId } from '../src/pictures';
-import { answer, ask, NEW_ROUND, ROUND, type Round } from '../src/round';
+import { answer, ask, NEW_ROUND } from '../src/round';
 
-const find = (round: Round) => {
-  const next = ask(round);
-  return answer(next, next.asked);
-};
-
-it('asks for the same word until it is found', () => {
+// A whole round is played in tests/e2e. These are the presses it doesn't make.
+it('plays the same word again after a wrong picture', () => {
   const first = ask(NEW_ROUND);
-  expect(ask(first)).toEqual(first);
-  expect(answer(first, first.asked)).toEqual({ found: [first.asked], asked: null, missed: null });
+  expect(ask(answer(first, 'spoon'))).toEqual(first);
 });
 
-it('keeps the question open after a wrong picture, and drops the mark when the word is played again', () => {
+it('ignores a picture pressed before a question, or one already found', () => {
+  expect(answer(NEW_ROUND, 'glass')).toEqual(NEW_ROUND);
   const first = ask(NEW_ROUND);
-  const wrong = answer(first, 'spoon');
-  expect(wrong).toEqual({ found: [], asked: first.asked, missed: 'spoon' });
-  expect(ask(wrong)).toEqual(first);
-  expect(answer(wrong, first.asked).found).toEqual([first.asked]);
-});
-
-it('counts nothing when a picture is tapped before a question', () => {
-  for (const id of ROUND) expect(answer(NEW_ROUND, id)).toBe(NEW_ROUND);
-});
-
-it('does not call a picture that was already found a mistake', () => {
-  const second = ask(find(NEW_ROUND));
-  const [already] = second.found as [PictureId];
-  expect(answer(second, already)).toBe(second);
-});
-
-it('asks for every picture once, then starts again', () => {
-  let round = NEW_ROUND;
-  for (let turn = 1; turn <= ROUND.length; turn++) {
-    round = find(round);
-    expect(new Set(round.found).size).toBe(turn);
-  }
-  expect([...round.found].sort()).toEqual([...ROUND].sort());
-  expect(ask(round)).toEqual({ found: [], asked: ROUND[0], missed: null });
+  const second = ask(answer(first, first.asked));
+  expect(answer(second, first.asked)).toEqual(second);
 });

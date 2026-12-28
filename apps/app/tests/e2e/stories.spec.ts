@@ -72,16 +72,6 @@ test('a long recording keeps its place, and its lines keep their moments', async
   await page.keyboard.press('Enter');
   await page.keyboard.type('Then the wind came');
   await expect(page.getByRole('textbox', { name: 'Line 2, 0:40' })).toHaveValue('Then the wind came');
-  // Typing can be undone, line breaks and all, without losing the place.
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(line(page, 2)).toHaveValue('');
-  await expect(line(page, 2)).toBeFocused();
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(line(page, 2)).toHaveCount(0);
-  await expect(button(page, 'Ask about “quietly”')).toBeVisible();
-  await page.keyboard.press('ControlOrMeta+Shift+z');
-  await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expect(line(page, 2)).toHaveValue('Then the wind came');
   await button(page, 'Done writing').click();
 
   await button(page, 'Back to lessons').click();

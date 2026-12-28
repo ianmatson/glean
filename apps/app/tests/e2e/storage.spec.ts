@@ -24,27 +24,27 @@ test('Settings shows how much cloud storage is used, apart from what this device
   await fitsWidth(page);
 });
 
-for (const [level, short, reached] of [['low', 0.7999, 0.8], ['critical', 0.9499, 0.95]] as const) {
-  test(`it warns from ${reached * 100}%, in Settings and beside the sync status`, async ({ page, accounts: { cloud } }) => {
-    cloud.used = Math.floor(LIMIT * short);
-    await newLesson(page);
-    await page.goto('/#/settings');
-    await is(page, 'synced');
-    await expect(meter(page)).toBeVisible();
-    await expect(page.getByText(storageCopy[level])).toHaveCount(0);
-    cloud.used = Math.ceil(LIMIT * reached);
+test('it warns as storage runs low, in Settings and beside the sync status', async ({ page, accounts: { cloud } }) => {
+  cloud.used = Math.floor(LIMIT * 0.7);
+  await newLesson(page);
+  await page.goto('/#/settings');
+  await is(page, 'synced');
+  await expect(meter(page)).toBeVisible();
+  await expect(warning(page)).toHaveCount(0);
+  // From one warning to the next, without opening Glean again.
+  for (const [level, share] of [['low', 0.85], ['critical', 0.97]] as const) {
+    cloud.used = Math.ceil(LIMIT * share);
     await button(page, 'Sync now').click();
     await expect(warning(page)).toHaveText(storageCopy[level]);
-    await fitsWidth(page);
-    // It still says that everything is synced, because it is.
-    await page.goto('/#/library');
-    await expect(link(page)).toHaveAccessibleName(new RegExp(`^Synced ?\\. ${storageCopy[level]} Sync settings$`));
-    await expect(link(page)).toHaveAttribute('data-storage', level);
-    await fitsWidth(page);
-    await link(page).click();
-    await expect(warning(page)).toHaveText(storageCopy[level]);
-  });
-}
+  }
+  await fitsWidth(page);
+  // It still says that everything is synced, because it is.
+  await page.goto('/#/library');
+  await expect(link(page)).toHaveAccessibleName(new RegExp(`^Synced ?\\. ${storageCopy.critical} Sync settings$`));
+  await fitsWidth(page);
+  await link(page).click();
+  await expect(warning(page)).toHaveText(storageCopy.critical);
+});
 
 test('what’s known is kept for later, and says it may be old while offline or paused', async ({ page, context, accounts: { cloud } }) => {
   cloud.used = Math.ceil(LIMIT * 0.85);

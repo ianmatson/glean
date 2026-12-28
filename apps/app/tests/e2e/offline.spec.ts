@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import { guide, providers } from '../../../../packages/connection-guide/copy';
 import { ANA } from './accounts';
 import { activity, button, expect, fakeMicrophone, newLesson, record, signIn, signOut, test, tiles } from './helpers';
 
@@ -41,8 +40,8 @@ test('how to connect an app can be read without a connection', async ({ page, co
   await context.setOffline(true);
   await page.goto('/#/connections?app=chatgpt');
   await page.reload();
-  await expect(page.getByText(providers[0].steps[0])).toBeVisible();
-  await expect(button(page, guide.copyAddress)).toBeVisible();
+  await expect(page.locator('details[open] ol > li').first()).toBeVisible();
+  await expect(button(page, 'Copy address')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText(['Go online to load your drafts.', 'Go online to load your apps.']);
 });
 

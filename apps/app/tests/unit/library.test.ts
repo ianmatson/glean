@@ -138,17 +138,12 @@ describe('library', () => {
     expect(isChecked(item())).toBe(false); // a right answer is not evidence
   });
 
-  it('takes in a pasted list in order, after what is already there', async () => {
-    const { lesson } = await lessonWith(here);
-    await here.library.addList(lesson, [{ cue: 'Door', expression: 'mlango' }, { cue: '', expression: 'asante' }]);
-    expect(here.library.itemsOf(lesson).map((item) => [item.cue, item.expression])).toEqual([['Cup', ''], ['Pot', ''], ['Door', 'mlango'], ['', 'asante']]);
-  });
-
-  it('puts cards in any order asked for', async () => {
+  it('appends a pasted list in order and keeps cards omitted from a reorder', async () => {
     const { lesson, cup, pot } = await lessonWith(here);
-    const [door] = await here.library.addList(lesson, [{ cue: 'Door', expression: '' }]);
+    const [door, thanks] = await here.library.addList(lesson, [{ cue: 'Door', expression: 'mlango' }, { cue: '', expression: 'asante' }]);
+    expect(here.library.itemsOf(lesson).map((item) => [item.cue, item.expression])).toEqual([['Cup', ''], ['Pot', ''], ['Door', 'mlango'], ['', 'asante']]);
     await here.library.reorder(lesson, [door!, pot]);
-    expect(here.library.itemsOf(lesson).map((item) => item.id)).toEqual([door, pot, cup]);
+    expect(here.library.itemsOf(lesson).map((item) => item.id)).toEqual([door, pot, cup, thanks]);
   });
 
   it('falls back to an older take when the chosen one is deleted', async () => {
@@ -160,13 +155,6 @@ describe('library', () => {
     await here.library.deleteClip(chosen.id);
     expect(item().mainClipId).toBeNull();
     expect(here.library.mainClip(item())!.source).toBe('recorded');
-  });
-
-  it('moves items past their neighbours and stops at the ends', async () => {
-    const { lesson, cup, pot } = await lessonWith(here);
-    await here.library.moveItem(cup, 1);
-    await here.library.moveItem(cup, 1);
-    expect(here.library.itemsOf(lesson).map((item) => item.id)).toEqual([pot, cup]);
   });
 
   it('gives a photo of the setting back to its place', async () => {
@@ -191,24 +179,18 @@ describe('library', () => {
 });
 
 describe('sample', () => {
-  const words = (id: string) => here.library.itemsOf(id).map((item) => item.expression);
-
-  it('only arrives when asked for, and is never added twice', async () => {
+  it('adds both samples on request and preserves edits and deletions when reopened', async () => {
     expect(here.library.lessons).toEqual([]);
     expect(await here.library.openSample()).toBe('sample-table');
-    expect(words('sample-table')).toEqual(['jeruk nipis', 'gelas', 'sendok', 'gula', 'botol', 'roti']);
-    expect(words('sample-animals')).toEqual(['kucing', 'anjing', 'burung', 'ayam', 'sapi', 'kambing']);
-    await here.library.openSample();
-    expect(here.library.items).toHaveLength(12);
-  });
-
-  it('opens as it was left, without undoing changes or bringing back deleted words', async () => {
-    await here.library.openSample();
+    expect(here.library.itemsOf('sample-animals').length).toBeGreaterThan(0);
+    const count = here.library.items.length;
     await here.library.updateItem('sample-table-glass', () => ({ expression: 'gelas kaca', flagged: true }));
     await here.library.deleteItem('sample-table-bread');
     await here.library.addClip('sample-table-glass', sound(), 'recorded', 1);
     await here.library.openSample();
-    expect(words('sample-table')).toEqual(['jeruk nipis', 'gelas kaca', 'sendok', 'gula', 'botol']);
+    expect(here.library.items).toHaveLength(count - 1);
+    expect(here.library.item('sample-table-bread')).toBeUndefined();
+    expect(here.library.item('sample-table-glass')).toMatchObject({ expression: 'gelas kaca', flagged: true });
     expect(here.library.clipsOf('sample-table-glass')).toHaveLength(2);
   });
 
@@ -260,6 +242,7 @@ describe('routines', () => {
     const { lesson, boil, pour } = await routine();
     const other = await here.library.addItem(lesson, { stepId: boil.id, passId: 'asked' });
     await here.library.moveItem(boil.id, 1);
+    await here.library.moveItem(boil.id, 1); // already last
     expect(here.library.cardsOf(lesson).map((item) => item.id)).toEqual([pour.id, boil.id]);
     expect(here.library.item(other)!.order).toBe(1);
     const undo = await here.library.deleteItem(boil.id);
@@ -305,12 +288,14 @@ describe('stories', () => {
   it('from the first release open with their old text line by line, and go back exactly as they were', async () => {
     const lesson = await here.library.createLesson({ language: 'Test language', title: 'The trip', level: 'stories' });
     const part = await here.library.addItem(lesson, { cue: 'On the train', expression: 'We left early.\r\n\nThe river was high.' });
-    const quiet = await here.library.addItem(lesson, { cue: 'Walking home' });
+    const quiet = await here.library.addItem(lesson, { cue: 'Walking home', expression: 'We walked.' });
     await here.library.addClip(part, sound(), 'recorded', 90);
     await here.library.updateItem(part, () => ({ note: 'Which stop?' }));
     await here.library.check(part, true);
     const before = here.library.item(part)!;
 
+    await here.library.asTelling(quiet);
+    expect(here.library.item(quiet)!.expression).toBe('We walked.');
     const undo = await here.library.asTelling(part);
     const telling = here.library.tellingsOf(lesson)[0]!;
     expect(telling).toMatchObject({ id: part, cue: 'On the train', note: 'Which stop?', expression: before.expression });
@@ -321,14 +306,6 @@ describe('stories', () => {
     await undo();
     expect(here.library.item(part)).toEqual({ ...before, updatedAt: expect.any(Number) });
     expect(here.library.tellingsOf(lesson)).toEqual([]);
-  });
-
-  it('only open as a recording when there is one', async () => {
-    const lesson = await here.library.createLesson({ language: 'Test language', title: 'The trip', level: 'stories' });
-    const part = await here.library.addItem(lesson, { cue: 'Walking home', expression: 'We walked.' });
-    await (await here.library.asTelling(part))();
-    expect(here.library.item(part)!.kind).toBeUndefined();
-    expect(here.library.item(part)!.expression).toBe('We walked.');
   });
 
   it('keep the word and its sentence when the recording is deleted', async () => {
@@ -352,18 +329,6 @@ describe('backup', () => {
     return zipSync(files as Zippable, { level });
   }
 
-  it('moves a library to another device intact, and restoring twice is harmless', async () => {
-    const { lesson, cup } = await lessonWith(here);
-    const file = await bytesOf(await here.createBackup(here.library));
-    const there = await device();
-    expect(await there.restoreBackup(there.library, file)).toMatchObject({ added: 2 });
-    expect(there.library.lesson(lesson)!.table).toEqual([cup]);
-    const { media } = there.library.clipsOf(cup)[0]!;
-    expect(new Uint8Array((await there.readOne('blobs', media.kind === 'blob' ? media.id : ''))!.data)).toEqual(new Uint8Array([1, 2, 3]));
-    expect(await there.restoreBackup(there.library, file)).toEqual({ added: 0, updated: 0, copied: 0 });
-    expect(await there.readAll('blobs')).toHaveLength(3);
-  });
-
   it('keeps edits made after the backup', async () => {
     const { cup } = await lessonWith(here);
     const file = await bytesOf(await here.createBackup(here.library));
@@ -373,20 +338,21 @@ describe('backup', () => {
     expect(here.library.items.find((item) => item.id === cup)!.expression).toBe('newer');
   });
 
-  it('can hold one lesson only', async () => {
-    const { lesson } = await lessonWith(here);
-    const { lessons, languages } = await here.readBackup(await bytesOf(await here.createBackup(here.library, lesson)));
-    expect(lessons.map((entry) => entry.id)).toEqual([lesson]);
-    expect(languages.map((entry) => entry.name)).toEqual(['Test language']);
+  it('excludes other lessons and their recordings from a single lesson export', async () => {
+    const { lesson, cup, pot } = await full(here);
+    await here.library.createLanguage('Another');
+    const saved = await here.readBackup(await bytesOf(await here.createBackup(here.library, lesson)));
+    expect(saved.lessons.map((entry) => entry.id)).toEqual([lesson]);
+    expect(saved.languages.map((entry) => entry.name)).toEqual(['Test language']);
+    expect(saved.items.map((entry) => entry.id).sort()).toEqual([cup, pot].sort());
+    expect(saved.clips.map((entry) => entry.itemId)).toEqual([cup]);
+    expect(saved.media.size).toBe(3);
   });
 
-  it('has every language in it, lessons or not, and one lesson only has its own', async () => {
+  it('restores empty languages without merging names or duplicating IDs', async () => {
     const { lesson } = await lessonWith(here);
     const started = await here.library.createLanguage('Another');
     const whole = await bytesOf(await here.createBackup(here.library));
-    expect((await here.readBackup(whole)).languages.map((entry) => entry.name).toSorted()).toEqual(['Another', 'Test language']);
-    expect((await here.readBackup(await bytesOf(await here.createBackup(here.library, lesson)))).languages.map((entry) => entry.name)).toEqual(['Test language']);
-
     // Two of the same name stay two, unless they're one and the same.
     const there = await device();
     const theirs = await there.library.createLanguage('another');
@@ -436,17 +402,18 @@ describe('backup', () => {
   }
   const rowsOf = ({ library }: Device) => (['languages', 'lessons', 'items', 'clips'] as const).map((name) => [...library[name]].sort((a, b) => a.id.localeCompare(b.id)));
 
-  it('carries routines, stories, words kept from them and checks to another device', async () => {
-    const { routine } = await full(here);
+  it('restores all three stages, recordings and checks on another device exactly once', async () => {
+    const { cup } = await full(here);
     const file = await bytesOf(await here.createBackup(here.library));
     const there = await device();
     await there.restoreBackup(there.library, file);
     expect(rowsOf(there)).toEqual(rowsOf(here));
+    const { media } = there.library.clipsOf(cup)[0]!;
+    expect(new Uint8Array((await there.readOne('blobs', media.kind === 'blob' ? media.id : ''))!.data)).toEqual(new Uint8Array([1, 2, 3]));
     expect(await there.readAll('blobs')).toHaveLength(6);
     expect(await there.restoreBackup(there.library, file)).toEqual({ added: 0, updated: 0, copied: 0 });
     expect(rowsOf(there)).toEqual(rowsOf(here));
     expect(await there.readAll('blobs')).toHaveLength(6);
-    expect(there.library.lesson(routine)!.photos).toHaveLength(1);
   });
 
   it('adds the setting photos and ways of telling from both sides', async () => {
@@ -503,7 +470,10 @@ describe('backup', () => {
   const own = (body: any) => body.items.find((item: any) => item.image?.kind === 'blob');
   const damage: [string, (body: any, files: Record<string, Uint8Array>) => void][] = [
     ['a missing media file', (body, files) => { delete files[`media/${body.media[0].id}`]; }],
-    ['media bytes that changed', (body, files) => { files[`media/${body.media[0].id}`]![0]! ^= 1; }],
+    ['a changed recording with a valid ZIP checksum', (body, files) => {
+      const recording = body.media.find((entry: any) => entry.type === 'audio/mp4');
+      files[`media/${recording.id}`]![0]! ^= 1;
+    }],
     ['media that is not listed', (body) => { body.media.shift(); }],
     ['an item without its lesson', (body) => { body.items[0].lessonId = 'gone'; }],
     ['a clip without its item', (body) => { body.clips[0].itemId = 'gone'; }],
@@ -547,20 +517,15 @@ describe('backup', () => {
     await expect(here.readBackup(file)).rejects.toThrow(/too large/);
   });
 
-  it('does not expand past a falsely small declared size', async () => {
-    const file = zipSync({ 'library.json': strToU8('{}'), 'media/a': new Uint8Array(60 * 1024 * 1024) }, { level: 9 });
+  it('rejects compressed recordings that expand past the declared size', async () => {
+    const { cup } = await lessonWith(here);
+    await here.library.addClip(cup, new Blob([new Uint8Array(1024)], { type: 'audio/mp4' }), 'recorded', 1);
+    const file = zipSync(unzipSync(await bytesOf(await here.createBackup(here.library))), { level: 9 });
+    // Understate only the new recording's size in an otherwise valid ZIP directory.
     const view = new DataView(file.buffer);
-    for (let i = 0; i < file.length - 46; i++) if (view.getUint32(i, true) === 0x02014b50 && file[i + 46] === 'm'.charCodeAt(0)) view.setUint32(i + 24, 10, true);
-    await expect(here.readBackup(file)).rejects.toThrow();
-  });
-
-  it('catches a damaged recording inside an otherwise good zip', async () => {
-    await here.library.openSample();
-    await here.library.addClip('sample-item-cat', sound(Array.from({ length: 64 }, (_, i) => 200 - i)), 'recorded', 1);
-    const file = await bytesOf(await here.createBackup(here.library));
-    const at = file.findIndex((_, i) => file[i] === 200 && file[i + 1] === 199 && file[i + 2] === 198);
-    expect(at).toBeGreaterThan(0);
-    file[at + 10]! ^= 0xff;
+    for (let i = 0; i < file.length - 46; i++) {
+      if (view.getUint32(i, true) === 0x02014b50 && view.getUint32(i + 24, true) === 1024) view.setUint32(i + 24, 10, true);
+    }
     await expect(here.readBackup(file)).rejects.toThrow(/has changed/);
   });
 
