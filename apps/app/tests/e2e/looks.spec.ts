@@ -147,6 +147,7 @@ test.describe('with motion', () => {
     const COLOUR = [150, 110, 90];
 
     test('a picture keeps its colours while it travels', async ({ page, context }, { project }) => {
+      test.slow(project.name === 'webkit', 'It takes 24 screenshots, and each can take WebKit over a second on a busy machine.');
       const reader = await context.newPage();
       const flat = await reader.evaluate((colour) => {
         const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 });

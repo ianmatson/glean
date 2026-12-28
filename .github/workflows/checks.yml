@@ -83,8 +83,9 @@ jobs:
   browser:
     name: ${{ matrix.engine }} · ${{ matrix.profile }} ${{ matrix.shard }}
     needs: build
-    # Linux WebKit lacks the recording APIs used by the learning app.
-    runs-on: ${{ matrix.engine == 'WebKit' && 'macos-26' || 'ubuntu-24.04' }}
+    # Both WebKit suites use macOS. Split them across two standard runner
+    # pools so they don't both wait on a slot in the public Arm queue.
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -94,8 +95,8 @@ jobs:
         shard: ['1/3', '2/3', '3/3']
         include:
           - { engine: Chrome, profile: marketing }
-          - { engine: WebKit, profile: app }
-          - { engine: WebKit, profile: marketing }
+          - { engine: WebKit, profile: app, runner: macos-26 }
+          - { engine: WebKit, profile: marketing, runner: macos-26-intel }
     steps:
       - *checkout
       - *node
