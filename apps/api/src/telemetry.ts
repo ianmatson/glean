@@ -42,7 +42,8 @@ export async function capture(env: Config, signal: Signal) {
     }],
   } : {}
   const response = await fetch(host + '/i/v0/e/', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+    // workerd supports manual redirects. Never forward a capture to another host.
+    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       api_key: token, distinct_id: visit, event, timestamp,
