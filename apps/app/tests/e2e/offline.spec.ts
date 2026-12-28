@@ -1,9 +1,21 @@
 import type { Page } from '@playwright/test';
-import { ANA } from './accounts';
+import { ANA, storeOf } from './accounts';
 import { activity, button, expect, fakeMicrophone, newLesson, record, signIn, signOut, test, tiles } from './helpers';
 
 /** Everything Glean needs is on the device. That's a download, so a busy computer gets longer than usual. */
 const saved = (page: Page) => expect(page.getByText('Ready to use offline')).toBeVisible({ timeout: 15_000 });
+
+/** The lessons this device would pick up again, by language. */
+const lastOpened = (page: Page) => page.evaluate(async (name) => {
+  const finished = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const db = await finished(indexedDB.open(name));
+  const row = await finished<{ value: string } | undefined>(db.transaction('meta').objectStore('meta').get('preferences'));
+  db.close();
+  return row ? Object.values((JSON.parse(row.value) as { opened: Record<string, string> }).opened) : [];
+}, storeOf(ANA));
 
 test('one visit is enough to work without a connection', async ({ page, context }) => {
   const outside: string[] = [];
@@ -98,6 +110,8 @@ test.describe('signing in', () => {
     await context.setOffline(false);
     await signIn(page, accounts);
     await expect(page.getByLabel('Lesson name')).toHaveValue('On the table');
+    // The lesson to come back to is written down a moment after it opens. Closing before that would bring up another.
+    await expect.poll(() => lastOpened(page)).toContain('sample-table');
     await context.setOffline(true);
     await page.close();
     const later = await context.newPage();
