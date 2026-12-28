@@ -1,0 +1,27 @@
+name: Restore the Glean build
+description: Restore one immutable artifact for browser tests, Worker tests or production.
+inputs:
+  artifact:
+    description: Exact artifact ID returned by the build job
+    required: true
+runs:
+  using: composite
+  steps:
+    # A blank ID would mean "download everything", including failure traces.
+    - name: Require a single build
+      shell: bash
+      env:
+        ARTIFACT: ${{ inputs.artifact }}
+      run: '[[ "$ARTIFACT" =~ ^[0-9]+$ ]]'
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        artifact-ids: ${{ inputs.artifact }}
+        path: apps
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Check the restored layout
+      shell: bash
+      run: |
+        test -s apps/api/dist/index.js
+        test -s apps/app/dist/index.html
+        test -s apps/marketing/dist/index.html
