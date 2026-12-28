@@ -42,6 +42,14 @@ The browser keeps an IndexedDB library per account. A language can have many les
 
 Words, Routines and Stories use the same records. The learner picks a level when creating a lesson and can work at any level at any time. A routine can have several tellings of the same steps. A story keeps the recording, transcript lines and their timestamps. A word saved from the story keeps a reference to the relevant line and a copy of its context.
 
+### Import from Immerse
+
+The [importer](../apps/app/src/lib/immerse.ts) reads the ZIP directory locally. It groups entries by level, plan, full lesson folder and full item folder. Numbers set the order but can repeat. Within an item, the take number pairs each recording with its `.lrc` transcript. The preview checks repeated files by content, counts identical copies once and leaves conflicts out. The learner chooses the language and lessons before any library writes.
+
+Levels 1–3 map to Words, Routines and Stories. Item labels become cues. The first recording supplies the primary take, with any other transcriptions in the item's notes. Each story take keeps its own timed lines. All text starts unchecked. The original audio and animated GIFs survive intact. Still images go through the usual picture conversion. Loose Markdown notes and questions stay in the ZIP.
+
+The [save step](../apps/app/src/lib/immerse-save.ts) stages media one file at a time under the sync lock, then publishes the selection in one transaction. Lesson IDs derive from the destination language, level, plan and lesson folder. A repeat import skips matching lessons in full, preserving corrections and deleted takes. A renamed source folder counts as a new lesson.
+
 ### Recordings and backups
 
 The [recorder](../apps/app/src/lib/recorder.svelte.ts) starts another encoder on the same microphone when a part reaches 32 MiB or one hour of recording time. Pauses do not advance the clock. Blocked browser events and final encoder output can take the file past those thresholds. Each encoder finishes its own playable container. Glean saves the parts in order as takes on a word or step, or as separate tellings in a story. Each write replaces its recovery draft in one durable transaction. If a browser delivers a single part over 256 MiB, the learner can download the audio from recovery. Imported files still have a 256 MiB limit.
@@ -110,7 +118,6 @@ These are activities within one library. Track practice per learner. Persist the
 
 ## Later work
 
-- **Import an Immerse library.** Check a sample export for lesson order, text and links to original recordings and photos. Preview missing or ambiguous matches before importing. Repeating the import should leave existing lessons and recordings intact without creating duplicates.
 - **Practice with the original audio.** Let a learner select a phrase in a story and practice that excerpt as a word or routine step. Keep a link back to the full recording.
 - Package the shared app for mobile with Capacitor. Validate native recording interruptions, local files, SQLite and restore on an iPad before a field rollout.
 - Add project membership and explicit reuse permissions before sharing or processing another person’s library. Account sync by itself grants neither permission.

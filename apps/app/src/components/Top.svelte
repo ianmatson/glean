@@ -1,18 +1,19 @@
 <script lang="ts">
   import { Plus, Settings2 } from '@lucide/svelte';
+  import { library } from '../lib/library.svelte';
   import { router } from '../lib/route.svelte';
   import Glyph from './Glyph.svelte';
   import SyncStatus from './SyncStatus.svelte';
   import Wordmark from './Wordmark.svelte';
 
-  /** `bare` before there's a language to have lessons in. */
+  /** `bare` before there's a language to have lessons in, or while there's one thing to finish. */
   let { bare = false }: { bare?: boolean } = $props();
   const at = $derived(router.route.name);
 </script>
 
 <header class="wrap">
   <a class="mark" href="#/" aria-label="Glean, your lessons"><Wordmark width={92} /></a>
-  {#if bare}<a class="btn small" href={at === 'connections' ? '#/settings' : '#/'}>Back</a>{:else}
+  {#if bare}<a class="btn small" href={at === 'connections' || (at === 'import' && library.languages.length) ? '#/settings' : '#/'}>Back</a>{:else}
   {#if at !== 'settings'}<SyncStatus />{/if}
   <nav class="tabs" aria-label="Main">
     <a href="#/" aria-current={at === 'home' ? 'page' : undefined}><Glyph name="table" size={22} /><span>Lessons</span></a>

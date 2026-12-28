@@ -6,6 +6,7 @@
   import Top from './components/Top.svelte';
   import { account } from './lib/account.svelte';
   import { currentLanguage } from './lib/current.svelte';
+  import { immerseCopy } from './lib/immerse-copy';
   import { library } from './lib/library.svelte';
   import { attempt, notice } from './lib/notice.svelte';
   import { offline } from './lib/offline.svelte';
@@ -20,6 +21,7 @@
   import Draft from './views/Draft.svelte';
   import Earlier from './views/Earlier.svelte';
   import Home from './views/Home.svelte';
+  import Import from './views/Import.svelte';
   import Lesson from './views/Lesson.svelte';
   import Library from './views/Library.svelte';
   import NewLesson from './views/NewLesson.svelte';
@@ -90,7 +92,7 @@
   $effect(() => {
     if (account.closing && account.closing !== 'ended') forgetReview();
   });
-  const PLACES: Partial<Record<Route['name'], string>> = { connections: 'Connected apps', connect: 'Connect an app', draft: 'Review draft' };
+  const PLACES: Partial<Record<Route['name'], string>> = { connections: 'Connected apps', connect: 'Connect an app', draft: 'Review draft', import: immerseCopy.title };
 
   function hidden() {
     if (!document.hidden || account.place !== 'in') return;
@@ -121,6 +123,9 @@
   {:else if route.name === 'connections'}
     <!-- A link from a chat app leads where it says, even with an empty library. -->
     <Top bare={!language} /><Connections />
+  {:else if route.name === 'import'}
+    <!-- One thing to finish or go back from, with the bottom of a phone's screen left for that. -->
+    <Top bare /><Import />
   {:else if route.name === 'connect'}
     {#key route.id}<Connect id={route.id} />{/key}
   {:else if route.name === 'draft'}

@@ -11,6 +11,7 @@
   import { restoreBackup } from '../lib/backup';
   import { describe, many } from '../lib/before';
   import { currentLanguage, languagesInOrder } from '../lib/current.svelte';
+  import { immerseCopy } from '../lib/immerse-copy';
   import { library } from '../lib/library.svelte';
   import { attempt, discard } from '../lib/notice.svelte';
   import { offline } from '../lib/offline.svelte';
@@ -83,6 +84,14 @@
       </div>
       <p class="result" role="status">{result}</p>
       <p class="soft small">Restoring adds missing items and keeps newer edits without replacing photos or recordings. Backups aren’t encrypted. Anyone with the file can open it.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="immerse">
+    <div class="about"><h2 id="immerse">{immerseCopy.title}</h2></div>
+    <div class="card">
+      <p>{immerseCopy.intro}</p>
+      <div class="row"><a class="btn on-raised" href="#/import">{immerseCopy.title}</a></div>
     </div>
   </section>
 

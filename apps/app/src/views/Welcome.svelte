@@ -5,6 +5,7 @@
   import Photo from '../components/Photo.svelte';
   import Rescue from '../components/Rescue.svelte';
   import SyncHere from '../components/SyncHere.svelte';
+  import { immerseCopy } from '../lib/immerse-copy';
   import { library } from '../lib/library.svelte';
   import { attempt } from '../lib/notice.svelte';
   import { prefs } from '../lib/prefs.svelte';
@@ -35,7 +36,7 @@
     <span><b>Try a sample lesson</b><span class="soft small">Six everyday things in Indonesian</span></span>
   </a>
   <SyncHere />
-  {#snippet foot()}<div class="ways"><a href="#/settings">Restore a backup</a><a href="#/connections">{guide.footerLink}</a></div>{/snippet}
+  {#snippet foot()}<div class="ways"><a href="#/import">{immerseCopy.title}</a><a href="#/settings">Restore a backup</a><a href="#/connections">{guide.footerLink}</a></div>{/snippet}
 </Front>
 <div class="wrap rescue"><Rescue /></div>
 

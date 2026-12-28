@@ -157,13 +157,7 @@ export interface Restored {
 
 export async function restoreBackup(library: Library, file: Blob | Uint8Array): Promise<Restored> {
   const archive = await openLarge(file);
-  if (archive) {
-    // The same account lock guards sync's temporary incoming files. A second
-    // tab cannot mistake this restore for an abandoned download.
-    const run = () => restoreLarge(library, archive);
-    const locks = globalThis.navigator?.locks;
-    return locks ? locks.request(current().name + '-sync', run) : run();
-  }
+  if (archive) return withStagedMedia(staged => combine(library, archive, true, staged));
   if (file instanceof Blob && file.size > LIMITS.total) throw new BackupError('This backup is too large to open safely on this device. Nothing was changed.');
   return merge(library, await readZip(file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : file));
 }
@@ -181,16 +175,23 @@ async function discardStaged(ids: string[]) {
   await store.commit(changes, true, version);
 }
 
-async function restoreLarge(library: Library, archive: Archive) {
-  const staged: string[] = [];
-  try {
-    return await combine(library, archive, true, staged);
-  } catch (error) {
-    // Even on a concurrent edit, clean up only files that are still orphaned.
-    // If the tab dies instead, sync can reclaim the incoming rows as usual.
-    await discardStaged(staged).catch(() => {});
-    throw error;
-  }
+/** Hold sync's account lock until publication or cleanup. Otherwise another
+ * tab could mistake incoming pictures and recordings for abandoned downloads. */
+export async function withStagedMedia<T>(save: (staged: string[]) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const run = async () => {
+    const staged: string[] = [];
+    try {
+      signal?.throwIfAborted();
+      return await save(staged);
+    } catch (error) {
+      // Even on a concurrent edit, clean up only files that are still orphaned.
+      // If the tab dies instead, sync can reclaim the incoming rows as usual.
+      await discardStaged(staged).catch(() => {});
+      throw error;
+    }
+  };
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request(current().name + '-sync', { signal }, run) : run();
 }
 
 /**

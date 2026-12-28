@@ -3,7 +3,7 @@ import { flushSync, tick } from 'svelte';
 export const ACTIVITIES = ['table', 'record', 'check', 'practice', 'review', 'quiz', 'compare', 'listen'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 export type Route =
-  | { name: 'home' | 'new' | 'library' | 'settings' | 'connections' }
+  | { name: 'home' | 'new' | 'library' | 'settings' | 'connections' | 'import' }
   /** An app that asks to be connected, or a lesson one has suggested. */
   | { name: 'connect' | 'draft'; id: string }
   | { name: 'sample'; activity?: Activity }
@@ -20,7 +20,7 @@ export function parse(hash: string): { route: Route; query: URLSearchParams } {
   const query = new URLSearchParams(search);
   const [first, second, third] = path.split('/').map(decode);
   const route = ((): Route => {
-    if (first === 'new' || first === 'settings' || first === 'connections') return { name: first };
+    if (first === 'new' || first === 'settings' || first === 'connections' || first === 'import') return { name: first };
     if (first === 'connect' || first === 'draft') return second ? { name: first, id: second } : { name: 'connections' };
     if (first === 'backup') return { name: 'settings' };
     if (first === 'sample') return { name: 'sample', activity: activityOf(second) };

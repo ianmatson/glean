@@ -1,0 +1,353 @@
+<script lang="ts">
+  import { ChevronDown, FileArchive, TriangleAlert } from '@lucide/svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { slide } from 'svelte/transition';
+  import { size } from '../components/CloudStorage.svelte';
+  import { account } from '../lib/account.svelte';
+  import { languagesInOrder } from '../lib/current.svelte';
+  import { alreadyImported, importImmerse, inspectImmerse, type ImmerseLesson, type ImmersePreview } from '../lib/immerse';
+  import { immerseCopy as copy } from '../lib/immerse-copy';
+  import { library } from '../lib/library.svelte';
+  import { notice } from '../lib/notice.svelte';
+  import { prefs } from '../lib/prefs.svelte';
+  import { router } from '../lib/route.svelte';
+  import { LEVELS, type Level } from '../lib/types';
+
+  /** Lessons from another app's export. Nothing is saved until someone has seen what's in it and says so. */
+  let stage = $state<'pick' | 'reading' | 'preview' | 'saving'>('pick');
+  let preview = $state.raw<ImmersePreview | null>(null);
+  let problem = $state('');
+  /** A language's id, `new`, or nothing while it's still to be chosen. */
+  let where = $state('');
+  let name = $state('');
+  /** What someone left out. All the rest comes along. */
+  let left = $state.raw<ReadonlySet<string>>(new Set());
+  let open = $state.raw<ReadonlySet<Level>>(new Set());
+  let progress = $state.raw({ done: 0, total: 0 });
+  let stopping = $state(false);
+  let unnamed = $state(false);
+  let heading = $state<HTMLElement>();
+  let bar = $state<HTMLElement>();
+  let select = $state<HTMLSelectElement>();
+  let field = $state<HTMLInputElement>();
+
+  /** Whose file this is, and what's being done with it. Neither outlives the account that chose it. */
+  let owner: string | null = null;
+  let work: AbortController | null = null;
+  let gone = false;
+
+  const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+  const languages = $derived(languagesInOrder().filter((language) => !language.sample));
+  /** Naming a language that's already here means that one. */
+  const language = $derived(languages.find((one) => (where === 'new' ? same(one.name, name) : one.id === where)));
+  const here = $derived(new Set(language ? preview?.lessons.filter((lesson) => alreadyImported(library, lesson, language.id)).map(({ id }) => id) : []));
+  const lessons = $derived(preview?.lessons ?? []);
+  const chosen = $derived(lessons.filter(({ id }) => !here.has(id) && !left.has(id)));
+  const levels = $derived(LEVELS.map(({ id, name }) => ({ id, name, all: lessons.filter((lesson) => lesson.level === id) })).filter(({ all }) => all.length));
+
+  type Count = 'recordings' | 'images' | 'transcripts' | 'missingRecordings' | 'missingImages' | 'ambiguous';
+  const total = (count: Count) => lessons.reduce((sum, lesson) => sum + (count === 'missingImages' && lesson.level !== 'words' ? 0 : lesson[count]), 0);
+  const holds = (count: (what: Count) => number) => (['recordings', 'images', 'transcripts'] as const).flatMap((what) => (count(what) ? copy[what](count(what)) : []));
+  const lacks = (count: (what: Count) => number) => (['missingRecordings', 'missingImages', 'ambiguous'] as const).flatMap((what) => (count(what) ? copy[what](count(what)) : []));
+  const of = (lesson: ImmerseLesson) => (what: Count) => (what === 'missingImages' && lesson.level !== 'words' ? 0 : lesson[what]);
+
+  function clear() {
+    work?.abort();
+    work = null;
+    owner = null;
+    preview = null;
+    stage = 'pick';
+  }
+  // Another person's library may be about to open here.
+  $effect(() => {
+    const id = account.activeId;
+    untrack(() => {
+      if (!owner || id === owner) return;
+      clear();
+      problem = copy.changed;
+    });
+  });
+  onDestroy(() => {
+    gone = true;
+    clear();
+  });
+
+  // Messages stay clear of the bar, and so does a field above a phone's keyboard.
+  $effect(() => {
+    if (!bar) return;
+    const { style } = document.documentElement;
+    const seen = new ResizeObserver(() => style.setProperty('--floor', getComputedStyle(bar!).position === 'sticky' ? `${bar!.offsetHeight}px` : '0px'));
+    seen.observe(bar);
+    return () => {
+      seen.disconnect();
+      style.removeProperty('--floor');
+    };
+  });
+
+  /** The start of whatever is showing now. */
+  async function begin() {
+    await tick();
+    scrollTo(0, 0);
+    heading?.focus({ preventScroll: true });
+  }
+
+  async function read(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    problem = '';
+    if (!/\.zip$/i.test(file.name)) return void (problem = copy.invalid);
+    if (!account.activeId) return void (problem = copy.changed);
+    const mine = (work = new AbortController());
+    owner = account.activeId;
+    stage = 'reading';
+    try {
+      const found = await inspectImmerse(file, mine.signal);
+      if (work !== mine) return;
+      if (!found.lessons.length) throw new DOMException('', 'DataError');
+      const known = found.language.trim();
+      const match = known && languages.find((one) => same(one.name, known));
+      where = match ? match.id : known || !languages.length ? 'new' : '';
+      name = known;
+      left = new Set();
+      // A few lessons are read as they are. A few hundred start folded away.
+      open = new Set(found.lessons.length <= 12 ? LEVELS.map(({ id }) => id) : []);
+      unnamed = false;
+      preview = found;
+      stage = 'preview';
+      void begin();
+    } catch (error) {
+      if (work !== mine) return;
+      clear();
+      const why = (error as Error)?.name;
+      if (why !== 'AbortError') problem = why === 'DataError' ? copy.invalid : why === 'QuotaExceededError' ? copy.quota : why === 'InvalidStateError' ? copy.changed : copy.error;
+    }
+  }
+
+  async function save() {
+    if (stage !== 'preview' || !preview || !owner || !chosen.length) return;
+    problem = '';
+    if (!language && (where !== 'new' || !name.trim())) {
+      unnamed = true;
+      return (where === 'new' ? field : select)?.focus();
+    }
+    const mine = (work = new AbortController());
+    progress = { done: 0, total: 0 };
+    stopping = false;
+    stage = 'saving';
+    void begin();
+    try {
+      const { languageId, added } = await importImmerse(library, owner, preview, language ? { languageId: language.id } : { newLanguage: name.trim() }, chosen.map(({ id }) => id), mine.signal, (done, total) => {
+        if (work === mine) progress = { done, total };
+      });
+      // It may have finished just as someone went elsewhere. They're told, and stay where they are.
+      if (work !== mine) return void (gone && account.activeId && notice.show(copy.success(added)));
+      work = null;
+      owner = null;
+      prefs.set({ language: languageId });
+      router.replace('#/');
+      notice.show(copy.success(added));
+    } catch (error) {
+      if (work !== mine) return;
+      const why = (error as Error)?.name;
+      if (why === 'InvalidStateError' || why === 'DataError') {
+        clear();
+        problem = why === 'DataError' ? copy.invalid : copy.changed;
+        return;
+      }
+      work = null;
+      stage = 'preview';
+      if (why !== 'AbortError') problem = why === 'QuotaExceededError' ? copy.quota : copy.error;
+      void begin();
+    }
+  }
+
+  function bring(some: ImmerseLesson[], on: boolean) {
+    const next = new Set(left);
+    for (const { id } of some) if (on) next.delete(id); else next.add(id);
+    left = next;
+  }
+  function fold(level: Level) {
+    const next = new Set(open);
+    if (!next.delete(level)) next.add(level);
+    open = next;
+  }
+  const quick = () => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180 });
+</script>
+
+<svelte:window onbeforeunload={(event) => stage === 'saving' && event.preventDefault()} />
+
+<main class={['wrap', { reviewed: stage === 'preview' }]}>
+  {#if stage === 'preview' && preview}
+    <header>
+      <p class="soft">{copy.title}</p>
+      <h1 tabindex="-1" bind:this={heading}>{copy.lessonCount(lessons.length)}</h1>
+      <p class="lead">{holds(total).join(' · ')}</p>
+      {#if problem}<p class="problem" role="alert"><TriangleAlert />{problem}</p>{/if}
+      {const notes = $derived([...(here.size ? [`${copy.already}: ${copy.lessonCount(here.size)}`] : []), ...lacks(total), ...(preview.duplicateFiles ? [copy.duplicateFiles(preview.duplicateFiles)] : []), ...(preview.ignoredFiles ? [copy.ignoredFiles(preview.ignoredFiles)] : [])])}
+      {#if notes.length}<ul class="notes small">{#each notes as note (note)}<li>{note}</li>{/each}</ul>{/if}
+    </header>
+
+    <section aria-labelledby="into">
+      <h2 id="into">{languages.length ? copy.selectLanguage : copy.newLanguage}</h2>
+      <div class="card">
+        {#if languages.length}
+          <div class="select">
+            <select bind:this={select} bind:value={where} aria-labelledby="into" aria-invalid={unnamed && !where} onchange={() => (unnamed = false)}>
+              <option value="" disabled>{copy.selectLanguage}</option>
+              {#each languages as one (one.id)}<option value={one.id}>{one.name}</option>{/each}
+              <option value="new">{copy.newLanguage}</option>
+            </select>
+            <ChevronDown />
+          </div>
+        {/if}
+        {#if where === 'new'}
+          <label class="field"><span>{copy.languageName}</span><input bind:this={field} bind:value={name} maxlength="100" autocomplete="off" aria-invalid={unnamed && !name.trim()} oninput={() => (unnamed = false)} onchange={() => { if (language) where = language.id; }} /></label>
+        {/if}
+      </div>
+    </section>
+
+    <section aria-labelledby="which">
+      <div class="about">
+        <h2 id="which">{copy.lessons}</h2>
+        {#if lessons.length > here.size}
+          <div class="quick">
+            <button class="btn small" disabled={chosen.length === lessons.length - here.size} onclick={() => (left = new Set())}>{copy.all}</button>
+            <button class="btn small quiet" disabled={!chosen.length} onclick={() => bring(lessons, false)}>{copy.none}</button>
+          </div>
+        {/if}
+      </div>
+      <div class="card levels">
+        {#each levels as { id, name, all } (id)}
+          {const free = $derived(all.filter((lesson) => !here.has(lesson.id)))}
+          {const on = $derived(free.filter((lesson) => !left.has(lesson.id)).length)}
+          <div class="level">
+            <div class="top">
+              <label class="tick"><input type="checkbox" aria-label={name} checked={free.length ? on === free.length : true} indeterminate={on > 0 && on < free.length} disabled={!free.length} onchange={(event) => bring(free, event.currentTarget.checked)} /></label>
+              <button class="fold" aria-expanded={open.has(id)} aria-controls="level-{id}" onclick={() => fold(id)}>
+                <h3>{name}</h3><span class="soft small nums">{free.length ? `${on.toLocaleString()} / ${free.length.toLocaleString()}` : copy.already}</span><ChevronDown />
+              </button>
+            </div>
+            {#if open.has(id)}
+              <ul id="level-{id}" transition:slide={quick()}>
+                {#each all as lesson (lesson.id)}
+                  {const known = $derived(here.has(lesson.id))}
+                  {const missing = $derived(lacks(of(lesson)))}
+                  <li>
+                    <label class={['lesson', { known }]}>
+                      <span class="tick"><input type="checkbox" checked={known || !left.has(lesson.id)} disabled={known} onchange={(event) => bring([lesson], event.currentTarget.checked)} /></span>
+                      <span class="what">
+                        <b dir="auto">{lesson.title}</b>
+                        <span class="soft small">{[copy.plan(lesson.plan), ...(known ? [copy.already] : holds(of(lesson)))].join(' · ')}</span>
+                        {#if missing.length && !known}<span class="lacking small"><TriangleAlert /><span>{missing.join(' · ')}</span></span>{/if}
+                      </span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </section>
+
+    <div class="bar" bind:this={bar}>
+      <p class="soft small">{copy.sync}</p>
+      <div class="go">
+        <p class="small" role="status">{#if chosen.length}<b>{copy.lessonCount(chosen.length)}</b><span class="soft">{size(chosen.reduce((sum, { bytes }) => sum + bytes, 0))}</span>{:else if here.size === lessons.length}<b>{copy.already}</b>{:else}<b>{copy.lessonCount(0)}</b>{/if}</p>
+        <button class="btn quiet" onclick={() => { clear(); void begin(); }}>{copy.cancel}</button>
+        <button class="btn primary" disabled={!chosen.length} onclick={save}>{copy.import}</button>
+      </div>
+    </div>
+  {:else}
+    <div class="alone">
+      <h1 tabindex="-1" bind:this={heading}>{stage === 'reading' ? copy.reading : stage === 'saving' ? copy.saving : copy.title}</h1>
+      {#if stage === 'pick'}
+        <p class="lead">{copy.intro}</p>
+        {#if problem}<p class="problem" role="alert"><TriangleAlert />{problem}</p>{/if}
+        <label class="btn primary choose"><FileArchive />{copy.chooseFile}<input type="file" class="hidden" accept=".zip,application/zip" onchange={(event) => read(event.currentTarget)} /></label>
+      {:else}
+        {const known = $derived(stage === 'saving' && progress.total > 0)}
+        {const part = $derived(known ? Math.min(1, progress.done / progress.total) : 0)}
+        <div class={['track', { unknown: !known }]} role="progressbar" aria-label={stage === 'saving' ? copy.saving : copy.reading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={known ? Math.floor(part * 100) : undefined}><span style:scale={known ? `${part} 1` : undefined}></span></div>
+        {#if stage === 'saving'}<p class="lead">{copy.sync}</p>{/if}
+        <button class="btn" disabled={stopping} onclick={() => { if (stage === 'reading') return clear(); stopping = true; work?.abort(); }}>{copy.cancel}</button>
+      {/if}
+    </div>
+  {/if}
+</main>
+
+<style>
+  main { flex: 1; display: grid; align-content: start; gap: 40px; padding-block: clamp(20px, var(--short) * 0.04, 40px) 64px; }
+  .reviewed { padding-bottom: 0; }
+  header { display: grid; gap: 8px; }
+  .lead { max-width: 52ch; color: var(--ink-2); }
+  .alone { display: grid; justify-items: start; gap: 18px; width: min(100%, 560px); padding-top: clamp(12px, var(--short) * 0.1, 96px); }
+  .alone .btn { margin-top: 8px; }
+  .problem { display: flex; gap: 10px; padding: 12px 18px; border-radius: 16px; background: var(--raised); font-weight: 500; }
+  .problem :global(svg) { width: 20px; height: 20px; margin-top: calc((1lh - 20px) / 2); }
+  .notes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .notes li { padding: 5px 13px; border-radius: 16px; background: var(--sunken); }
+
+  section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 14px clamp(24px, 5vw, 72px); align-items: start; }
+  section > h2, .about { padding-top: 4px; }
+  .about { display: grid; gap: 14px; }
+  .quick { display: flex; flex-wrap: wrap; gap: 4px; }
+  .card { display: grid; gap: 16px; padding: 24px 26px; border-radius: 28px; background: var(--raised); }
+  .select { position: relative; }
+  .select select { padding-right: 48px; appearance: none; background: var(--paper); text-overflow: ellipsis; cursor: pointer; }
+  .select :global(svg) { position: absolute; right: 16px; top: 50%; width: 20px; height: 20px; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
+  .card input:not([type='checkbox']) { background: var(--paper); }
+  [aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--ink) !important; }
+
+  .levels { gap: 0; padding-block: 8px; }
+  .level + .level { border-top: 1px solid var(--line); }
+  .top { display: flex; align-items: center; }
+  .tick { display: grid; place-items: center; flex: none; width: 48px; height: 48px; margin-left: -12px; }
+  label.tick, .lesson { cursor: pointer; }
+  .tick input { width: 24px; height: 24px; margin: 0; display: grid; place-items: center; appearance: none; border-radius: 8px; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink-2); cursor: inherit; transition: background-color 0.14s ease-out; }
+  .tick input:is(:checked, :indeterminate) { background: var(--ink); box-shadow: none; }
+  .tick input::before { content: ''; width: 14px; height: 14px; background: var(--paper); opacity: 0; clip-path: polygon(8% 50%, 22% 36%, 40% 55%, 78% 14%, 92% 27%, 41% 83%); }
+  .tick input:indeterminate::before { clip-path: inset(6px 1px round 1px); }
+  .tick input:is(:checked, :indeterminate)::before { opacity: 1; }
+  .tick input:disabled { opacity: 0.34; }
+  .fold { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 64px; margin-right: -12px; padding: 8px 12px 8px 6px; border-radius: var(--round); }
+  .fold h3 { flex: 1; }
+  .fold :global(svg) { width: 20px; height: 20px; color: var(--ink-2); transition: rotate 0.2s var(--settle); }
+  .fold[aria-expanded='true'] :global(svg) { rotate: 180deg; }
+  .fold:focus-visible { outline-offset: -3px; }
+  .level ul { padding-bottom: 12px; }
+  .lesson { display: flex; padding-block: 6px; }
+  .known { cursor: default; }
+  .known b { color: var(--ink-2); }
+  .lesson .tick { margin-left: 0; }
+  .what { flex: 1; display: grid; gap: 2px; padding: 11px 0 6px 6px; line-height: 1.4; overflow-wrap: anywhere; }
+  .what b { font-weight: 550; }
+  .lacking { display: flex; gap: 7px; font-weight: 500; }
+  .lacking :global(svg) { width: 16px; height: 16px; margin-top: calc((1lh - 16px) / 2); }
+  @media (hover: hover) { .fold:hover { background: rgb(28 26 24 / 0.04); } .select select:hover { background: var(--sunken); } }
+
+  .bar { position: sticky; z-index: 5; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px 40px; margin-inline: calc(-1 * var(--gutter)); padding: 16px var(--gutter) max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--paper); }
+  .bar > p { max-width: 48ch; }
+  .go { display: flex; align-items: center; gap: 8px; flex: none; }
+  .go p { display: grid; margin-right: 12px; text-align: right; white-space: nowrap; }
+
+  .track { width: 100%; height: 6px; border-radius: 3px; background: rgb(28 26 24 / 0.14); overflow: hidden; }
+  .track span { display: block; height: 100%; border-radius: 3px; background: var(--ink); transform-origin: left; transition: scale 0.3s var(--settle); }
+  .unknown span { width: 30%; animation: along 1.4s ease-in-out infinite alternate; }
+  @keyframes along { from { transform: translateX(0); } to { transform: translateX(233%); } }
+
+  @media (max-width: 820px) {
+    main { gap: 32px; }
+    section { grid-template-columns: minmax(0, 1fr); }
+    .about { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .card { padding: 20px; }
+    .levels { padding-block: 6px; }
+    .bar { display: grid; }
+    .go p { flex: 1; margin: 0; text-align: left; }
+  }
+  @media (max-width: 480px) { .alone .btn { width: 100%; } .go { flex-wrap: wrap; } .go .btn { padding-inline: 18px; } .bar { padding-block: 12px max(12px, env(safe-area-inset-bottom)); } }
+  /* On its side, or with much larger text, the bar would take most of the screen. */
+  @media (max-height: 480px) { .bar { position: static; } }
+  @media (forced-colors: active) { .tick input { appearance: auto; } .tick input::before { content: none; } .track { forced-color-adjust: none; background: GrayText; } .track span { background: Highlight; } }
+</style>

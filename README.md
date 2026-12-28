@@ -10,6 +10,10 @@ Open Glean with the same device, browser and profile you used for your lessons. 
 
 If Glean finds work from before accounts, it shows a count and date. Check the address before choosing **Yes, add to my account**. Only one account can claim that library. **Leave for now** preserves it for later in **Settings → Earlier work**. Your lessons stay in the browser either way.
 
+## Import from Immerse
+
+Choose **Import from Immerse** on the welcome screen or in Settings. Open the original ZIP file, choose or name a language and review the lessons before importing. Glean skips lessons you’ve already imported into that language, so your edits stay intact. Transcripts come in unchecked. Keep the ZIP for culture notes and questions, which stay out of Glean. You can import offline. Your usual sync settings apply.
+
 ## Sync between devices
 
 **Sync is on by default when you sign in with a fresh browser profile or on a new device.** Glean syncs lessons, photos, recordings and practice history. Ask everyone recorded before storing their voice online. To keep new material local, choose **Settings → Sync → Pause** before recording, importing or restoring a backup. Pausing leaves existing copies in place.
