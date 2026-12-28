@@ -1,18 +1,13 @@
 // The real release artifact with a synthetic microphone and simulated email.
-// Run separately from the browser suite so WebKit's service worker can run.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { chromium, expect, webkit } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { disconnectableApp } from '../../../infra/disconnectable-app.mjs';
-
-const which = process.env.GLEAN_BROWSER ?? 'chromium';
-assert.ok(['chromium', 'webkit'].includes(which));
-const browser = which === 'webkit' ? webkit : chromium;
 
 // The sample media alone could make a large download. Verify the learner's
 // own offline take and make sure the export is independent of login identity.
@@ -47,7 +42,7 @@ const microphone = () => {
   };
 };
 
-test(which + ' restarts offline, records, exports and locks the local library at sign-out', { timeout: 90_000 }, async t => {
+test('Chrome restarts offline, records, exports and locks the local library at sign-out', { timeout: 90_000 }, async t => {
   const pair = await disconnectableApp(t);
   const profile = await mkdtemp(join(tmpdir(), 'glean-outage-'));
   let context;
@@ -58,8 +53,8 @@ test(which + ' restarts offline, records, exports and locks the local library at
   /** The browser itself, started afresh on the same profile. Nothing is carried over but what's on disk. */
   async function start() {
     await context?.close();
-    context = await browser.launchPersistentContext(profile, {
-      ...(which === 'chromium' && { channel: 'chrome' }),
+    context = await chromium.launchPersistentContext(profile, {
+      channel: 'chrome',
       baseURL: pair.origin, viewport: { width: 1024, height: 768 }, reducedMotion: 'reduce', serviceWorkers: 'allow',
     });
     context.setDefaultTimeout(10_000);
@@ -185,7 +180,7 @@ test(which + ' restarts offline, records, exports and locks the local library at
     await expect(tab.getByRole('status', { name: 'Sync', exact: true })).toHaveAttribute('data-state', 'synced', { timeout: 15_000 });
   }
   await syncsByItself(page);
-  const second = await browser.launch(which === 'chromium' ? { channel: 'chrome' } : {});
+  const second = await chromium.launch({ channel: 'chrome' });
   try {
     const fresh = await second.newContext({ baseURL: pair.origin, reducedMotion: 'reduce' });
     await fresh.addCookies(await context.cookies(pair.origin));

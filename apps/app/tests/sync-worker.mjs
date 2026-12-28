@@ -2,17 +2,16 @@
 // D1, private R2 and simulated email. No server responses are mocked.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, expect, webkit } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import { isolatedApp } from '../../../infra/local-app.mjs';
 
-const which = process.env.GLEAN_BROWSER ?? 'chromium';
 const status = page => page.getByRole('status', { name: 'Sync', exact: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const synced = page => expect(status(page)).toHaveAttribute('data-state', 'synced', { timeout: 20_000 });
 
-test(which + ' syncs an older library once someone agrees and a new device by default, then catches up after an offline edit', { timeout: 90_000 }, async t => {
+test('Chrome syncs an older library once someone agrees and a new device by default, then catches up after an offline edit', { timeout: 90_000 }, async t => {
   const { url, call, code } = await isolatedApp(t);
-  const browser = await (which === 'webkit' ? webkit.launch() : chromium.launch({ channel: 'chrome' }));
+  const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   const email = 'sync@example.org';
   const sent = await call('code', '', { email });

@@ -23,7 +23,7 @@
     "build:app": "npm run build -w @glean/app",
     "build:marketing": "npm run build -w @glean/marketing",
     "check:workers": "wrangler deploy --dry-run -c infra/marketing.jsonc && wrangler deploy --dry-run -c infra/app.jsonc",
-    "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @glean/app",
     "test:outage": "node --test --test-concurrency=1 apps/app/tests/offline-worker.mjs apps/app/tests/sync-worker.mjs",
     "test:workers": "node --test infra/*.test.mjs",
     "smoke": "node infra/smoke.mjs"

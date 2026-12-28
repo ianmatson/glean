@@ -6,20 +6,20 @@ The [Glean workflow](../.github/workflows/glean.yml) runs on pull requests to `m
 
 ## What happens on a push
 
-1. [Checks](../.github/workflows/checks.yml) run the same commands as `npm run verify`. Type checks and unit tests run alongside an independent build. That build packages the app, site and compiled API once. Every downstream job [downloads the same artifact ID](../.github/actions/restore-build/action.yml) and checks its digest. The Worker tests run on the restored files, including sign-in through [simulated email delivery](https://developers.cloudflare.com/email-service/observability/local-development/sending/), session revocation and MCP authorization.
-2. Playwright divides each Chrome app profile into three jobs. The public site on Chrome and the two WebKit suites run independently. WebKit runs on macOS for microphone support. New pushes replace obsolete checks on the same branch or PR. Only a successful set of checks can start a release. Releases run one at a time, check the tip again and never rebuild the artifact. A newer commit can start testing during a release without cancelling it.
-3. The [release script](../infra/release.mjs) stages both new versions before changing traffic. It expects a single live version of each Worker. It publishes the app first, checks the public HTTPS responses, then publishes and checks the marketing site. The run summary records the previous and staged version IDs.
-4. The [live checks](../infra/smoke.mjs) compare deployed files with the tested bytes, check API routing and look up an unknown session to verify that the deployed Worker can read the account schema. They never create an account or send a real code. Temporary propagation delays are retried. On failure the script attempts to restore the previous versions in reverse order, skipping any Worker another deployment has already changed.
+The [checks](../.github/workflows/checks.yml) and release run in four jobs.
 
-The Workers job on Chrome and the WebKit app job run the [two-profile sync test](../apps/app/tests/sync-worker.mjs) against disposable D1 and R2 storage. It checks that a photo opens in the second profile, a multi-block recording arrives byte for byte and the shared offline cache contains no private API responses. It also exercises offline edits, pause and resume, and conflicting edits on two devices. Both jobs also run the [offline restart test](../apps/app/tests/offline-worker.mjs). A local proxy drops connections to the compiled Worker, including requests from the service worker. A fresh browser process must open the saved lesson, record, play audio and export a backup while the connection is down. Signing out offline must lock the library immediately and revoke the session on reconnect before another learner signs in.
+1. **Build** packages both sites and the compiled API in one artifact.
+2. **Types and unit tests** run alongside the build. This job checks types across the repo and runs the API tests and two app unit tests.
+3. The **Workers** job [restores the build](../.github/actions/restore-build/action.yml), checks the Workers locally and runs three Chrome scenarios covering Immerse cancellation and retry, [offline restart](../apps/app/tests/offline-worker.mjs) and [two-profile sync](../apps/app/tests/sync-worker.mjs).
+4. **Release** uses the same artifact after all checks pass. The [release script](../infra/release.mjs) stages both Workers, switches the app first and [checks its live assets and API routes](../infra/smoke.mjs). It then switches the marketing site and checks only the active Cloudflare version. The site has no tests.
+
+Releases run one at a time. The summary records the previous and staged version IDs. On failure, the script tries to restore the previous versions in reverse order, leaving any newer deployments alone.
 
 ## When a check fails
 
-- A Playwright job summary includes the exact command for that browser and shard, failure links at the tested commit, counts and the slowest files. The job log retains the full assertion. Download the job’s failure artifact within three days to inspect the error context or open its trace with `npx playwright show-trace path/to/trace.zip`. Use only public or synthetic data in CI.
-- To reproduce the separate restart and sync checks after building, run `npm run test:outage` or `GLEAN_BROWSER=webkit npm run test:outage` on a Mac. These Node tests report their assertions in the job log.
-- **Re-run failed jobs** keeps the same build when the build job succeeded. If the seven-day artifact has expired, use **Re-run all jobs**. A rerun of a superseded commit cannot publish over the current tip.
+Read the assertion in the job log. To reproduce locally, use the same commit and run `npm ci` and `npm run verify`. For the Chrome scenarios, run `npm run test:e2e` for import or `npm run test:outage` for restart and sync. Use `npm run smoke` only on the deployed commit to check the live app.
 
-To check a release locally, use the exact commit and run `npm ci`, `npm run verify`, then `npm run smoke`. The last command reads the public sites. A local build of a different commit may differ from production.
+**Re-run failed jobs** reuses a successful build for seven days. After that, choose **Re-run all jobs**.
 
 ## Production diagnostics
 
@@ -80,7 +80,7 @@ Watch request counts as well as bytes. A first upload of 3,000 distinct short re
 
 ## Sample recordings
 
-The [audio manifest](../infra/sample-audio.json) lists the SHA-256 digests of the credited public WAV files. The homepage and the app share the table recordings. The animal recordings remain in the app so older backups can find them. The Worker checks verify both builds against this manifest and reject missing credits, unexpected audio, and backup files.
+The [audio manifest](../infra/sample-audio.json) lists the SHA-256 digests of the credited public WAV files. The homepage and the app share the table recordings. The animal recordings remain in the app so older backups can find them. The Worker checks compare the app build against this manifest and reject missing credits, unexpected audio and backup files.
 
 To add a public sample, verify the original file and license at the source, include the attribution alongside the media, and record the verified digest in the manifest. Preserve the paths of existing samples. A learner’s backup can refer to one of those paths even after the lesson changes.
 

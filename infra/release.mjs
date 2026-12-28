@@ -9,7 +9,7 @@ const order = ['app', 'marketing']
 
 // The two Workers cannot switch atomically. Stage both first, then check the
 // app before the site that links to it. Never overwrite a concurrent release.
-export async function publish({ current, upload, activate, check, report }) {
+export async function publish({ current, upload, activate, checkApp, report }) {
   const plan = []
   for (const site of order) {
     const previous = await current(site)
@@ -26,7 +26,7 @@ export async function publish({ current, upload, activate, check, report }) {
       // The server may accept a deployment even if the CLI loses its response.
       attempted.push(entry)
       await activate(site, version, 'Release')
-      await check(site)
+      if (site === 'app') await checkApp()
       assert.equal(await current(site), version, site + ' is no longer serving this release')
       report('Verified ' + sites[site] + ' at ' + version)
     }
@@ -108,7 +108,7 @@ if (import.meta.main) {
     activate: (site, id, reason) => wrangler(site, [
       'versions', 'deploy', id + '@100', '--yes', '--message', reason + ' · ' + sha,
     ]),
-    check: site => verifyLive(site, 6),
+    checkApp: () => verifyLive(6),
     report(line) {
       console.log(line)
       if (summary) appendFileSync(summary, '- ' + line + '\n')

@@ -7,9 +7,7 @@
     "dev": "vite",
     "build": "vite build && vite build --ssr src/prerender.ts --outDir .prerender && node scripts/prerender.js",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "vitest run",
-    "test:e2e": "npm run build && playwright test"
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^6.0.0",
@@ -23,7 +21,6 @@
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.6"
   }
 }

@@ -11,6 +11,8 @@
 
 ## Which tests to keep
 
+Keep the marketing site free of automated tests. Keep very few app tests. Prioritize cases where someone could lose their work or lose access to it offline. Check visual changes directly during development.
+
 Add or keep a test only when you can name a plausible mistake a future agent could make and the consequence the test would catch. Prefer the smallest reliable check of that behavior. Keep a regression test when a real bug is easy to reintroduce.
 
 Skip tests written just to increase coverage or test counts. Cut checks that mirror implementation details, compare a value to its own source, or repeat a failure another test already catches just as well. Keep additional browsers, inputs or test layers when they expose a distinct risk. If a useful test flakes, fix the cause or replace it with a reliable check of the same risk.

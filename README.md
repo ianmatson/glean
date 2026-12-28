@@ -91,25 +91,14 @@ Use a second profile or device for this check. Deleting the only local copy to t
 
 ## Verify
 
-```sh
-npm run verify
-```
+`npm run verify` checks types, builds both sites and the API, and runs the API tests and local Worker checks. Two app unit tests cover an immediate retry while a cancelled import cleans up without Web Locks, and a successful restore after a corrupt backup fails. The marketing site has no tests.
 
-This runs type checks, unit tests, builds, Wrangler dry runs and local Worker tests. One test takes the compiled app through sign-in and sign-out with an isolated database and simulated inbox. Verification never publishes either hostname. The [app](infra/app.jsonc) and [marketing](infra/marketing.jsonc) Workers have separate configurations.
+The browser checks use Google Chrome and disposable data.
 
-GitHub Actions checks pull requests and deploys verified builds on pushes to `main`, including merges. See [production releases](docs/releases.md) for diagnostics, recovery and credential rotation.
+- `npm run test:e2e` rebuilds the app and runs one Playwright test in a phone layout. It presses Back during an Immerse import, cancels and immediately retries. Free port 4173 first.
+- After `npm run verify`, run `npm run test:outage` to check offline restart and sync between two browser profiles.
 
-The browser tests use an existing Google Chrome installation and Playwright’s WebKit. Close any previews on ports 4173 and 4174 before running the suite.
-
-```sh
-npx playwright install webkit
-npm run test:e2e
-GLEAN_BROWSER=webkit npm run test:e2e -w @glean/marketing
-```
-
-To test a complete loss of connectivity, run `npm run verify` first, then `npm run test:outage` for Chrome or `GLEAN_BROWSER=webkit npm run test:outage` for WebKit. These tests restart a temporary profile with the Worker unreachable, then exercise a multi-block transfer and an offline edit between independent browser databases. They never use your inbox or library.
-
-The microphone tests use a generated tone. Verify physical microphone input, audio interruptions and offline relaunch on the intended device before relying on it in the field.
+GitHub Actions checks pull requests and [deploys from `main`](docs/releases.md).
 
 ## Design and sample material
 
