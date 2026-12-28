@@ -158,7 +158,7 @@ test('settings open the steps for one app, clear of the bar at the bottom and wi
   await page.goto('/#/sample');
   await expect(lessonName(page)).toBeVisible();
   // The first and the last in the list: how far down they are is what matters.
-  for (const name of ['ChatGPT', 'Other apps']) {
+  for (const name of ['ChatGPT', 'Claude']) {
     await page.goto('/#/settings');
     await page.getByRole('list', { name: 'Set up a connection' }).getByRole('link', { name, exact: true }).click();
     await expect(title(page, 'Connected apps')).toBeFocused();
@@ -175,7 +175,7 @@ test('settings open the steps for one app, clear of the bar at the bottom and wi
 test('lists that stall hold up neither the setup nor each other, and a waiting draft moves nothing', async ({ page, assistant }) => {
   assistant.stalls.add('connections all').add('drafts all');
   assistant.drafts.push(suggest());
-  await page.goto('/#/connections?app=t3');
+  await page.goto('/#/connections?app=chatgpt');
   await expect(page.locator('details[open] ol > li').first()).toBeVisible();
   const address = page.getByText('MCP server address', { exact: true });
   await page.evaluate(() => scrollTo(0, 0));

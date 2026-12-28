@@ -121,7 +121,7 @@
               <summary><span>{name}</span><ChevronDown /></summary>
               <div class="inside">
                 <ol>{#each steps as step (step)}<li>{step}</li>{/each}</ol>
-                {#if link}<a class="btn small on-raised" href={link.href} target="_blank" rel="noopener">{link.label}<ArrowUpRight /></a>{/if}
+                <a class="btn small on-raised" href={link.href} target="_blank" rel="noopener">{link.label}<ArrowUpRight /></a>
               </div>
             </details>
           </li>

@@ -46,7 +46,7 @@
               {#each steps as step (step)}<li>{step}</li>{/each}
             </ol>
             <!-- In a new tab, so the steps stay open here. -->
-            {#if link}<a class="pill" href={link.href} target="_blank" rel="noreferrer">{link.label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16.5 7.5M9 7h8v8" /></svg></a>{/if}
+            <a class="pill" href={link.href} target="_blank" rel="noreferrer">{link.label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16.5 7.5M9 7h8v8" /></svg></a>
           </div>
         </details>
       {/each}

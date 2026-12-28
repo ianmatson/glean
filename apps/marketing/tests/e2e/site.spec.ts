@@ -681,7 +681,7 @@ test('before signing in, the footer leads to everything needed to connect an app
     await expect(app.getByRole('listitem').first()).toBeHidden();
     await press(app.locator('summary'));
     await expect(app.getByRole('listitem').first()).toBeVisible();
-    if (link) await expect(app.getByRole('link', { name: link.label })).toHaveAttribute('target', '_blank'); // the steps stay open here
+    await expect(app.getByRole('link', { name: link.label })).toHaveAttribute('target', '_blank'); // the steps stay open here
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
