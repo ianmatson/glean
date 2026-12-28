@@ -119,6 +119,12 @@ After a change to the homepage, refresh its link preview from the repository roo
 npm run build:marketing && node apps/marketing/scripts/share.js && npm run build:marketing
 ```
 
-See [architecture and scope](docs/architecture.md) for the learning stages, data boundaries and future work. Only public sample material belongs in this repository.
+See [architecture and scope](docs/architecture.md) for the learning stages, data boundaries and future work. Use the sample lessons or made-up examples in issues and pull requests. Keep real learner material out of screenshots, logs and test files.
+
+## License
+
+The [MIT License](LICENSE) covers Glean’s code and documentation. It doesn’t apply to your library or recordings.
+
+Dependencies, fonts and sample media keep their own licenses. See the third-party notices for the [app](apps/app/public/licenses.txt), [website](apps/marketing/public/licenses.txt) and [API](apps/api/THIRD_PARTY_NOTICES.txt).
 
 The [table lesson](apps/app/public/table/credits.txt) pairs original AI-generated still lifes with recordings by Alfiyah Rizzy Afdiquni. The [animal lesson](apps/app/public/animals/credits.txt) uses CC0 photographs. Both use unmodified Lingua Libre pronunciations under CC BY-SA 4.0. The [site credits](apps/marketing/public/demo/credits.txt) travel with the public demo.

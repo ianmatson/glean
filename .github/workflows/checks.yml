@@ -34,6 +34,8 @@ jobs:
       - &install
         run: npm ci --ignore-scripts --no-audit --prefer-offline
       - run: npm run build
+      - name: Include software licenses with the compiled Worker
+        run: cp LICENSE apps/api/THIRD_PARTY_NOTICES.txt apps/api/dist/
       - name: Package once for testing and deployment
         id: package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -41,6 +43,8 @@ jobs:
           name: glean-production
           path: |
             apps/api/dist/index.js
+            apps/api/dist/LICENSE
+            apps/api/dist/THIRD_PARTY_NOTICES.txt
             apps/app/dist/
             apps/marketing/dist/
           compression-level: 1
