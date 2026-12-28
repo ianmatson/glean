@@ -48,7 +48,10 @@ export async function immerseEntries(file: Blob, signal?: AbortSignal): Promise<
       // The native stream checks the actual output size and CRC as it inflates.
       read: async (signal) => {
         signal?.throwIfAborted();
-        return entry.getData(new Uint8ArrayWriter(), { signal });
+        const bytes = await entry.getData(new Uint8ArrayWriter(), { signal });
+        // WebKit can retain completed ZIP writers. Transfer the bytes to
+        // the caller so a retained writer holds only a detached buffer.
+        return structuredClone(bytes, { transfer: [bytes.buffer] });
       },
     });
   }
