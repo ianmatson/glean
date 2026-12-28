@@ -1,4 +1,5 @@
 import { flushSync, tick } from 'svelte';
+import { view } from '../../../../packages/telemetry/browser';
 
 export const ACTIVITIES = ['table', 'record', 'check', 'practice', 'review', 'quiz', 'compare', 'listen'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
@@ -124,6 +125,10 @@ function allowed(change: () => void) {
   }
 }
 
+// Hashes can include draft or lesson IDs and OAuth parameters. Keep only the
+// parsed screen name, including transitions that use replaceState.
+export const screenName = (route: Route) => route.name === 'activity' ? route.activity : route.name;
+
 // The hash keeps every screen linkable without any server rules.
 class Router {
   #first = parse(typeof location === 'undefined' ? '' : location.hash);
@@ -177,7 +182,10 @@ class Router {
   #show(hash: string, scroll: number, back = false) {
     const { route, query } = parse(hash);
     const find = this.elsewhere(route);
-    if (!find) return void this.#swap(() => Object.assign(this, { route, query }), scroll, back);
+    if (!find) return void this.#swap(() => {
+      Object.assign(this, { route, query });
+      view(screenName(route));
+    }, scroll, back);
     void this.#swap(async () => {
       const to = await find();
       // By the time it's known, someone may have gone on to something else.
@@ -241,6 +249,7 @@ class Router {
     const { route, query } = parse(to);
     this.route = route;
     this.query = query;
+    view(screenName(route));
   }
 
   /** Back to where someone came from if that's `parent`. Otherwise straight there. */

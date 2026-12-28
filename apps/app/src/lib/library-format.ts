@@ -42,6 +42,7 @@ export async function sha256(data: BufferSource): Promise<string> {
 export const BLOCK = 4 * 1024 * 1024;
 export const validHash = (hash: unknown): hash is string => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash);
 export class SyncError extends Error {
+  override name = 'SyncError';
   readonly status: number;
   constructor(status: number) { super('Sync request failed'); this.status = status; }
 }

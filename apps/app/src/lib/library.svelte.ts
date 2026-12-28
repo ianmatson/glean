@@ -2,6 +2,7 @@ import { Changed, current, FIRST, libraryName, libraryOf, readOne, readRows, typ
 import { read as readDevice } from './device';
 import { reviewed, type Destination, type Draft } from './draft';
 import { releaseMedia } from './media';
+import { track } from '../../../../packages/telemetry/browser';
 import { missingSample, SAMPLE_LESSON, SAMPLE_LESSONS } from './sample';
 import { linesOf } from './transcript';
 import { isChecked, type Clip, type ClipSource, type Item, type Language, type Lesson, type Level, type Line, type MediaRef, type Origin, type StoredBlob } from './types';
@@ -80,6 +81,7 @@ export class Library {
   ready = $state(false);
   changed = (_practice: boolean) => {};
   #version = '';
+  #practiced = false;
 
   /** Only the final local transaction competes with the editor for a turn. */
   applyCloud = (save: () => Promise<void>) => this.#serial(async () => {
@@ -136,6 +138,10 @@ export class Library {
       const stamp = newId();
       await current().commit(changes, lasting, this.#version, stamp);
       this.#version = stamp;
+      if (practice && !this.#practiced) {
+        this.#practiced = true;
+        track('practice_started');
+      }
       for (const name of LISTED) {
         const relevant = changes.filter((change) => change.store === name);
         if (!relevant.length) continue;
@@ -280,6 +286,7 @@ export class Library {
       ];
     });
     this.#persist();
+    track('lesson_created');
     return id;
   }
 

@@ -1,4 +1,5 @@
 import { library, type Undo } from './library.svelte';
+import { report } from '../../../../packages/telemetry/browser';
 
 interface Note {
   id: number;
@@ -53,6 +54,7 @@ export async function attempt<T>(action: () => Promise<T>): Promise<T | undefine
   try {
     return await action();
   } catch (error) {
+    report('action', error);
     notice.show(explain(error));
     return undefined;
   }

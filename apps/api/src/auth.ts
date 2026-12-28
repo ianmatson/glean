@@ -8,7 +8,10 @@ import {
 } from './accounts.ts'
 
 export type Env = {
-  Bindings: { ACCOUNTS: D1Database; EMAIL: SendEmail; AUTH_LIMIT: RateLimit; LIBRARY: R2Bucket; SYNC_LIMIT: RateLimit }
+  Bindings: {
+    ACCOUNTS: D1Database; EMAIL: SendEmail; AUTH_LIMIT: RateLimit; LIBRARY: R2Bucket; SYNC_LIMIT: RateLimit
+    EVENT_LIMIT?: RateLimit; POSTHOG_PROJECT_TOKEN?: string; POSTHOG_HOST?: string; GLEAN_RELEASE?: string
+  }
   Variables: { account: string }
 }
 type AuthContext = Context<Env>

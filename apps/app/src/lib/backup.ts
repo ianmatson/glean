@@ -175,6 +175,8 @@ async function discardStaged(ids: string[]) {
   await store.commit(changes, true, version);
 }
 
+let stagingTail = Promise.resolve();
+
 /** Hold sync's account lock until publication or cleanup. Otherwise another
  * tab could mistake incoming pictures and recordings for abandoned downloads. */
 export async function withStagedMedia<T>(save: (staged: string[]) => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -191,7 +193,12 @@ export async function withStagedMedia<T>(save: (staged: string[]) => Promise<T>,
     }
   };
   const locks = globalThis.navigator?.locks;
-  return locks ? locks.request(current().name + '-sync', { signal }, run) : run();
+  if (locks) return locks.request(current().name + '-sync', { signal }, run);
+  // Without Web Locks a second attempt can get into Library.write while the
+  // first is still deleting its incoming files. Keep cleanup in the queue.
+  const result = stagingTail.then(run);
+  stagingTail = result.then(() => {}, () => {});
+  return result;
 }
 
 /**

@@ -11,6 +11,7 @@
   "r2_buckets": [{ "binding": "LIBRARY", "bucket_name": "glean-private-library" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["signin@glean.ianm.app"] }],
   "ratelimits": [
+    { "name": "EVENT_LIMIT", "namespace_id": "8431299", "simple": { "limit": 180, "period": 60 } },
     { "name": "AUTH_LIMIT", "namespace_id": "8431297", "simple": { "limit": 15, "period": 60 } },
     { "name": "SYNC_LIMIT", "namespace_id": "8431298", "simple": { "limit": 3600, "period": 60 } }
   ],

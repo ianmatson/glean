@@ -1,4 +1,6 @@
 import type { Destination } from './draft';
+import { report, track } from '../../../../packages/telemetry/browser';
+import { errorKind } from '../../../../packages/telemetry/events';
 import { preparePicture, soundType } from './files';
 import { immerseCopy } from './immerse-copy';
 import type { ImmerseEntry } from './immerse-zip';
@@ -64,6 +66,7 @@ async function unique(entries: ImmerseEntry[], signal?: AbortSignal) {
 
 /** Read only the directory and duplicate candidates before asking for a destination. */
 export async function inspectImmerse(file: Blob, signal?: AbortSignal): Promise<ImmersePreview> {
+  track('immerse_preview_started');
   try {
     const { immerseEntries } = await import('./immerse-zip');
     const entries = await immerseEntries(file, signal);
@@ -155,8 +158,14 @@ export async function inspectImmerse(file: Blob, signal?: AbortSignal): Promise<
       else preview.ignoredFiles += lesson.ambiguous;
     }
     if (!preview.lessons.length) throw invalid();
+    track('immerse_preview_ready', { lessons: preview.lessons.length });
     return preview;
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) track('immerse_import_cancelled', { stage: 'preview' });
+    else {
+      track('immerse_import_failed', { stage: 'preview', error: errorKind(error) });
+      if (!(error instanceof DOMException && error.name === 'DataError')) report('preview', error);
+    }
     signal?.throwIfAborted();
     throw invalid();
   }
@@ -182,6 +191,7 @@ async function transcript(take: Take, signal?: AbortSignal): Promise<Line[]> {
 
 async function picture(entry: ImmerseEntry, signal?: AbortSignal) {
   const data = await entry.read(signal);
+  signal?.throwIfAborted();
   const header = String.fromCharCode(...data.subarray(0, 12));
   // A GIF can demonstrate an action. Redrawing it would discard every frame but one.
   if (/^GIF8[79]a/.test(header)) return new Blob([data], { type: 'image/gif' });
@@ -213,6 +223,7 @@ export async function planImmerse(preview: ImmersePreview, destination: Language
       sample: false, table: [] });
     let order = 0;
     for (const card of lesson.cards) {
+      signal?.throwIfAborted();
       const story = lesson.level === 'stories';
       // Each story recording owns its own timed lines. Vocabulary and routine
       // items have several takes but exactly one primary expression.
@@ -231,6 +242,7 @@ export async function planImmerse(preview: ImmersePreview, destination: Language
         const primary = takes.find(t => t.audio) ?? takes[0];
         const notes: string[] = [];
         for (const take of takes) {
+          signal?.throwIfAborted();
           const lines = await transcript(take, signal);
           if (story) {
             item.kind = 'telling';
@@ -256,8 +268,44 @@ export async function planImmerse(preview: ImmersePreview, destination: Language
   return out;
 }
 
+let attempts = 0;
+
 export async function importImmerse(library: Library, accountId: string, preview: ImmersePreview, destination: Destination,
   selected: string[], signal?: AbortSignal, progress?: (done: number, total: number) => void) {
+  const start = performance.now();
+  let stage: 'prepare' | 'save' | 'commit' = 'prepare';
+  let percent = 0;
+  let files = 0;
+  const attempt = ++attempts;
+  const stats = () => ({ stage, attempt, percent, files, elapsed_ms: Math.round(performance.now() - start) });
+  track('immerse_import_started', { attempt, lessons: selected.length });
+  try {
+    const result = await runImport(library, accountId, preview, destination, selected, signal, (done, total) => {
+      stage = done === total ? 'commit' : 'save';
+      files = total;
+      // Thousands of files produce at most five checkpoints. A killed tab
+      // may never get the chance to report an exception or cancellation.
+      const next = Math.floor(4 * done / total) * 25;
+      if (!done || next > percent) {
+        percent = next;
+        track('immerse_import_progress', stats());
+      }
+      progress?.(done, total);
+    });
+    track('immerse_import_completed', { ...stats(), lessons: result.added });
+    return result;
+  } catch (error) {
+    if (signal?.aborted) track('immerse_import_cancelled', stats());
+    else {
+      track('immerse_import_failed', { ...stats(), error: errorKind(error) });
+      report(stage, error);
+    }
+    throw error;
+  }
+}
+
+async function runImport(library: Library, accountId: string, preview: ImmersePreview, destination: Destination,
+  selected: string[], signal: AbortSignal | undefined, progress: (done: number, total: number) => void) {
   const name = 'newLanguage' in destination ? destination.newLanguage.trim() : '';
   const existing = 'languageId' in destination ? library.language(destination.languageId)
     : library.languages.find(row => !row.sample && row.name.trim().normalize().toLowerCase() === name.normalize().toLowerCase());

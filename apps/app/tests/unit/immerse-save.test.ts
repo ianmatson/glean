@@ -65,6 +65,24 @@ it('rolls back every staged file when the account changes or the import is cance
   expect(await store.all('blobs')).toEqual([]);
 });
 
+it('lets the same ZIP retry immediately while a cancelled import is rolling back without Web Locks', async () => {
+  vi.stubGlobal('navigator', {});
+  const { store, save } = await device();
+  const controller = new AbortController();
+  let retry: Promise<number> | undefined;
+  const first = save(plan(), controller.signal, done => {
+    if (done !== 1) return;
+    controller.abort();
+    retry = save(plan());
+  });
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(retry).resolves.toBe(1);
+  expect(await store.keys('meta', 'incoming:')).toEqual([]);
+  expect((await store.rows()).lessons).toHaveLength(1);
+  expect((await store.one('blobs', 'photo'))?.data).toEqual(await picture.arrayBuffer());
+  expect((await store.one('blobs', 'audio'))?.data).toEqual(await sound.arrayBuffer());
+});
+
 it('refuses a deleted destination or a mismatched recording without publishing a partial lesson', async () => {
   const { store, save } = await device();
   await expect(save({ ...plan(), existingLanguage: true })).rejects.toMatchObject({ name: 'InvalidStateError' });

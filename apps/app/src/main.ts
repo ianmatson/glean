@@ -6,6 +6,9 @@ import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { steady } from './lib/steady';
+import { startTelemetry } from '../../../packages/telemetry/browser';
+import { router, screenName } from './lib/route.svelte';
 
+startTelemetry(screenName(router.route));
 steady();
 mount(App, { target: document.getElementById('app')! });

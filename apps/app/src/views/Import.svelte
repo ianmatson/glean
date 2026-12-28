@@ -3,6 +3,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { slide } from 'svelte/transition';
   import { size } from '../components/CloudStorage.svelte';
+  import Sheet from '../components/Sheet.svelte';
   import { account } from '../lib/account.svelte';
   import { languagesInOrder } from '../lib/current.svelte';
   import { alreadyImported, importImmerse, inspectImmerse, type ImmerseLesson, type ImmersePreview } from '../lib/immerse';
@@ -24,6 +25,8 @@
   let left = $state.raw<ReadonlySet<string>>(new Set());
   let open = $state.raw<ReadonlySet<Level>>(new Set());
   let progress = $state.raw({ done: 0, total: 0 });
+  /** Whether to give up on saving is being asked. Until that's answered, it goes on. */
+  let asking = $state(false);
   let stopping = $state(false);
   let unnamed = $state(false);
   let heading = $state<HTMLElement>();
@@ -35,6 +38,8 @@
   let owner: string | null = null;
   let work: AbortController | null = null;
   let gone = false;
+  /** The extra place in the tab's history is being given back. */
+  let returning = false;
 
   const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
   const languages = $derived(languagesInOrder().filter((language) => !language.sample));
@@ -51,6 +56,43 @@
   const lacks = (count: (what: Count) => number) => (['missingRecordings', 'missingImages', 'ambiguous'] as const).flatMap((what) => (count(what) ? copy[what](count(what)) : []));
   const of = (lesson: ImmerseLesson) => (what: Count) => (what === 'missingImages' && lesson.level !== 'words' ? 0 : lesson[what]);
 
+  /** Everything has been copied and it's being made part of the library, which can't be called off. */
+  const finishing = $derived(stage === 'saving' && progress.total > 0 && progress.done >= progress.total);
+  const known = $derived(stage === 'saving' && !stopping && progress.total > 0);
+  const part = $derived(known ? Math.min(1, progress.done / progress.total) : 0);
+  const doing = $derived(stage === 'reading' ? copy.reading : stage === 'pick' ? copy.title : finishing ? copy.finishing : stopping ? copy.stopping : known ? copy.saving : copy.preparing);
+
+  const hint = $derived(stage === 'reading' ? copy.readingHint : finishing ? copy.finishingHint : stopping ? copy.stoppingHint : known ? copy.savingHint : copy.preparingHint);
+
+  /** Going back while saving lands on this same screen, which then asks. See `router.step`. */
+  async function unstep() {
+    returning = true;
+    await router.unstep();
+    returning = false;
+  }
+  const ask = () => {
+    if (!stopping && !finishing && !returning) asking = true;
+  };
+  function wentBack() {
+    if (stage !== 'saving' || returning || account.closing) return;
+    router.step();
+    ask();
+  }
+  /** The ways out at the top of the screen ask first as well. A link opened in another tab leaves nothing. */
+  function pressed(event: MouseEvent) {
+    if (stage !== 'saving' || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target as Element).closest('a[href^="#"]')) return;
+    event.preventDefault();
+    ask();
+  }
+  function stop(close: () => void) {
+    if (finishing) return;
+    stopping = true;
+    close();
+    work?.abort();
+    void begin();
+  }
+
   function clear() {
     work?.abort();
     work = null;
@@ -63,8 +105,10 @@
     const id = account.activeId;
     untrack(() => {
       if (!owner || id === owner) return;
+      const saving = stage === 'saving';
       clear();
       problem = copy.changed;
+      if (saving) void unstep();
     });
   });
   onDestroy(() => {
@@ -75,9 +119,11 @@
   // Messages stay clear of the bar, and so does a field above a phone's keyboard.
   $effect(() => {
     if (!bar) return;
+    // The bar this began with. `bar` is empty by the time its last change of size is told.
+    const it = bar;
     const { style } = document.documentElement;
-    const seen = new ResizeObserver(() => style.setProperty('--floor', getComputedStyle(bar!).position === 'sticky' ? `${bar!.offsetHeight}px` : '0px'));
-    seen.observe(bar);
+    const seen = new ResizeObserver(() => style.setProperty('--floor', getComputedStyle(it).position === 'sticky' ? `${it.offsetHeight}px` : '0px'));
+    seen.observe(it);
     return () => {
       seen.disconnect();
       style.removeProperty('--floor');
@@ -133,8 +179,9 @@
     }
     const mine = (work = new AbortController());
     progress = { done: 0, total: 0 };
-    stopping = false;
+    asking = stopping = false;
     stage = 'saving';
+    router.step();
     void begin();
     try {
       const { languageId, added } = await importImmerse(library, owner, preview, language ? { languageId: language.id } : { newLanguage: name.trim() }, chosen.map(({ id }) => id), mine.signal, (done, total) => {
@@ -142,14 +189,17 @@
       });
       // It may have finished just as someone went elsewhere. They're told, and stay where they are.
       if (work !== mine) return void (gone && account.activeId && notice.show(copy.success(added)));
+      await unstep();
+      if (work !== mine) return void (gone && account.activeId && notice.show(copy.success(added)));
       work = null;
       owner = null;
       prefs.set({ language: languageId });
       router.replace('#/');
       notice.show(copy.success(added));
     } catch (error) {
-      if (work !== mine) return;
       const why = (error as Error)?.name;
+      if (work === mine) await unstep();
+      if (work !== mine) return;
       if (why === 'InvalidStateError' || why === 'DataError') {
         clear();
         problem = why === 'DataError' ? copy.invalid : copy.changed;
@@ -175,7 +225,7 @@
   const quick = () => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180 });
 </script>
 
-<svelte:window onbeforeunload={(event) => stage === 'saving' && event.preventDefault()} />
+<svelte:window onbeforeunload={(event) => stage === 'saving' && event.preventDefault()} onpopstate={wentBack} onclickcapture={pressed} />
 
 <main class={['wrap', { reviewed: stage === 'preview' }]}>
   {#if stage === 'preview' && preview}
@@ -189,11 +239,14 @@
     </header>
 
     <section aria-labelledby="into">
-      <h2 id="into">{languages.length ? copy.selectLanguage : copy.newLanguage}</h2>
+      <div class="about">
+        <h2 id="into">{languages.length ? copy.selectLanguage : copy.newLanguage}</h2>
+        {#if !preview.language.trim()}<p class="soft small" id="unknown">{copy.languageHint}</p>{/if}
+      </div>
       <div class="card">
         {#if languages.length}
           <div class="select">
-            <select bind:this={select} bind:value={where} aria-labelledby="into" aria-invalid={unnamed && !where} onchange={() => (unnamed = false)}>
+            <select bind:this={select} bind:value={where} aria-labelledby="into" aria-describedby={preview.language.trim() ? undefined : 'unknown'} aria-invalid={unnamed && !where} onchange={() => (unnamed = false)}>
               <option value="" disabled>{copy.selectLanguage}</option>
               {#each languages as one (one.id)}<option value={one.id}>{one.name}</option>{/each}
               <option value="new">{copy.newLanguage}</option>
@@ -210,6 +263,7 @@
     <section aria-labelledby="which">
       <div class="about">
         <h2 id="which">{copy.lessons}</h2>
+        <p class="soft small">{copy.previewHint}</p>
         {#if lessons.length > here.size}
           <div class="quick">
             <button class="btn small" disabled={chosen.length === lessons.length - here.size} onclick={() => (left = new Set())}>{copy.all}</button>
@@ -261,21 +315,37 @@
     </div>
   {:else}
     <div class="alone">
-      <h1 tabindex="-1" bind:this={heading}>{stage === 'reading' ? copy.reading : stage === 'saving' ? copy.saving : copy.title}</h1>
+      <h1 tabindex="-1" aria-live="polite" bind:this={heading}>{doing}</h1>
       {#if stage === 'pick'}
         <p class="lead">{copy.intro}</p>
         {#if problem}<p class="problem" role="alert"><TriangleAlert />{problem}</p>{/if}
         <label class="btn primary choose"><FileArchive />{copy.chooseFile}<input type="file" class="hidden" accept=".zip,application/zip" onchange={(event) => read(event.currentTarget)} /></label>
       {:else}
-        {const known = $derived(stage === 'saving' && progress.total > 0)}
-        {const part = $derived(known ? Math.min(1, progress.done / progress.total) : 0)}
-        <div class={['track', { unknown: !known }]} role="progressbar" aria-label={stage === 'saving' ? copy.saving : copy.reading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={known ? Math.floor(part * 100) : undefined}><span style:scale={known ? `${part} 1` : undefined}></span></div>
-        {#if stage === 'saving'}<p class="lead">{copy.sync}</p>{/if}
-        <button class="btn" disabled={stopping} onclick={() => { if (stage === 'reading') return clear(); stopping = true; work?.abort(); }}>{copy.cancel}</button>
+        {#if known}
+          <div class="far">
+            <div class="track" role="progressbar" aria-label={copy.saving} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(part * 100)} aria-valuetext={copy.progress(progress.done, progress.total)}><span style:scale="{part} 1"></span></div>
+            <p class="soft small nums">{copy.progress(progress.done, progress.total)}</p>
+          </div>
+        {/if}
+        <p class="lead">{hint}</p>
+        {#if stage === 'reading'}<button class="btn" onclick={clear}>{copy.cancel}</button>
+        {:else if !finishing && !stopping}
+          <button class="btn" onclick={ask}>{copy.cancelImport}</button>
+        {/if}
       {/if}
     </div>
   {/if}
 </main>
+
+{#if asking && !finishing && stage === 'saving'}
+  <Sheet title={copy.confirmCancel} onclose={() => (asking = false)}>
+    <p>{copy.cancelHint}</p>
+    {#snippet foot(close)}
+      <button class="btn quiet" onclick={() => stop(close)}>{copy.cancelImport}</button>
+      <button class="btn primary" onclick={close}>{copy.keepImporting}</button>
+    {/snippet}
+  </Sheet>
+{/if}
 
 <style>
   main { flex: 1; display: grid; align-content: start; gap: 40px; padding-block: clamp(20px, var(--short) * 0.04, 40px) 64px; }
@@ -290,8 +360,8 @@
   .notes li { padding: 5px 13px; border-radius: 16px; background: var(--sunken); }
 
   section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 14px clamp(24px, 5vw, 72px); align-items: start; }
-  section > h2, .about { padding-top: 4px; }
-  .about { display: grid; gap: 14px; }
+  .about { display: grid; gap: 14px; padding-top: 4px; }
+  .about > p { max-width: 52ch; }
   .quick { display: flex; flex-wrap: wrap; gap: 4px; }
   .card { display: grid; gap: 16px; padding: 24px 26px; border-radius: 28px; background: var(--raised); }
   .select { position: relative; }
@@ -332,19 +402,20 @@
   .go { display: flex; align-items: center; gap: 8px; flex: none; }
   .go p { display: grid; margin-right: 12px; text-align: right; white-space: nowrap; }
 
+  .far { display: grid; gap: 8px; width: 100%; }
+  /* It moves only as files are saved. WebKit takes a step back whenever a transition is cut short by the next. */
   .track { width: 100%; height: 6px; border-radius: 3px; background: rgb(28 26 24 / 0.14); overflow: hidden; }
-  .track span { display: block; height: 100%; border-radius: 3px; background: var(--ink); transform-origin: left; transition: scale 0.3s var(--settle); }
-  .unknown span { width: 30%; animation: along 1.4s ease-in-out infinite alternate; }
-  @keyframes along { from { transform: translateX(0); } to { transform: translateX(233%); } }
+  .track span { display: block; height: 100%; border-radius: 3px; background: var(--ink); transform-origin: left; }
 
   @media (max-width: 820px) {
     main { gap: 32px; }
     section { grid-template-columns: minmax(0, 1fr); }
     .about { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .about > p { flex: 1 0 100%; order: 1; }
     .card { padding: 20px; }
     .levels { padding-block: 6px; }
     .bar { display: grid; }
-    .go p { flex: 1; margin: 0; text-align: left; }
+    .go p { flex: 1 0 auto; margin: 0; text-align: left; }
   }
   @media (max-width: 480px) { .alone .btn { width: 100%; } .go { flex-wrap: wrap; } .go .btn { padding-inline: 18px; } .bar { padding-block: 12px max(12px, env(safe-area-inset-bottom)); } }
   /* On its side, or with much larger text, the bar would take most of the screen. */

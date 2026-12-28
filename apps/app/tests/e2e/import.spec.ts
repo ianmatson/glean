@@ -56,3 +56,40 @@ test('an Immerse export is only saved once its language and lessons are confirme
   await expect(page.getByText(copy.success(1))).toBeVisible();
   await expect(page.getByRole('link', { name: /Garden/ }).first()).toBeVisible();
 });
+
+// Someone went back halfway through, chose the same file again, and Glean fell over.
+test('going back while lessons are being added asks first, and cancelling leaves nothing in the way of another try', async ({ page }) => {
+  // Every recording after the first waits here, so the import is always halfway.
+  await page.addInitScript(() => {
+    const held = Object.assign(window, { held: true });
+    const read = Blob.prototype.arrayBuffer;
+    let sounds = 0;
+    Blob.prototype.arrayBuffer = async function () {
+      if (this.type.startsWith('audio/') && ++sounds > 1) while (held.held) await new Promise((resolve) => setTimeout(resolve, 10));
+      return read.call(this);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: copy.title }).click();
+  await choose(page);
+  await page.getByLabel(copy.languageName).fill('Test language');
+  await button(page, copy.import).click();
+  const bar = page.getByRole('progressbar');
+  await expect(bar).toHaveAttribute('aria-valuenow', '50');
+
+  const question = page.getByRole('dialog', { name: copy.confirmCancel });
+  await page.goBack();
+  await button(question, copy.keepImporting).click();
+  await expect(question).toBeHidden();
+  await expect(bar).toHaveAttribute('aria-valuenow', '50');
+
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await button(question, copy.cancelImport).click();
+  await page.evaluate(() => Object.assign(window, { held: false }));
+  await expect(page.getByRole('heading', { level: 1, name: copy.lessonCount(2) })).toBeVisible();
+  expect(await stored(page)).toBe(0);
+
+  await button(page, copy.import).click();
+  await expect(page.getByText(copy.success(2))).toBeVisible();
+  await expect(page.getByRole('link', { name: /Kitchen/ }).first()).toBeVisible();
+});

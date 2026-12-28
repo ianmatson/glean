@@ -24,6 +24,7 @@ export const SYNC_ENABLED = 'cloud-enabled';
 export const libraryOf = (account: string) => `glean-${account}`;
 
 export class Changed extends Error {
+  override name = 'Changed';
   constructor() { super('The library changed in another tab. Please try again.'); }
 }
 

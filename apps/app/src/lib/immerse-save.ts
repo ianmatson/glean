@@ -77,10 +77,11 @@ export async function saveImmerse(library: Library, accountId: string, plan: Imm
       const slots = [...rows.media.values()].filter(slot => itemIds.has(slot.itemId));
       const pending = new Set(await store.keys('meta', 'incoming:'));
       let bytes = 0;
-      progress?.(0, slots.length);
+      if (slots.length) progress?.(0, slots.length);
       for (const [index, slot] of slots.entries()) {
         signal?.throwIfAborted();
         const file = await slot.read();
+        signal?.throwIfAborted();
         const allowed = slot.type === 'image/jpeg' ? IMAGE_TYPE : SOUND_TYPE;
         if (!file.size || file.size > LIMITS.file || !allowed.test(file.type)) throw invalid();
         bytes += file.size;
@@ -100,9 +101,12 @@ export async function saveImmerse(library: Library, accountId: string, plan: Imm
           staged.push(id);
         }
         changes.push({ store: 'meta', remove: marker });
-        progress?.(index + 1, slots.length);
+        if (index + 1 < slots.length) progress?.(index + 1, slots.length);
       }
       await confirm();
+      // The final notification marks the handoff to the atomic write. A
+      // transcript-only import can go straight from preparing to finishing.
+      progress?.(slots.length || 1, slots.length || 1);
       count = lessons.length;
       return changes;
     }, true);

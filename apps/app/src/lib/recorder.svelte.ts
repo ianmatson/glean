@@ -4,6 +4,7 @@ import { player } from './player.svelte';
 import { LARGEST_FILE } from './library-format';
 import { storageCopy } from './storage-copy';
 import { stayAwake } from './wake';
+import { report, track } from '../../../../packages/telemetry/browser';
 
 // AAC first: every current browser can play it back after a restore.
 const FORMATS = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'];
@@ -123,10 +124,12 @@ class Recorder {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (turn !== this.#turn) return stream.getTracks().forEach((track) => track.stop());
       this.#capture(stream, target);
+      track('recording_started');
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
       if (turn !== this.#turn) return;
       this.phase = 'idle';
+      report('record', error);
       this.error = explain(error);
     }
   }
@@ -264,9 +267,11 @@ class Recorder {
             await commit(clearing(draft));
           } else {
             last = await this.#store(draft, sound, seconds);
+            track('recording_saved');
             if (automatic) this.savedParts++;
           }
         } catch (error) {
+          report('record', error);
           this.error = error instanceof DOMException && error.name === 'QuotaExceededError' ? 'This device is out of space. Make some room, then keep the recording.' : error instanceof Error && !(error instanceof DOMException) ? error.message : 'The recording could not be saved. Try again.';
           // Sign-out must see any take that only exists in memory first.
           const pending = this.#cutOff.filter(take => take.sound);

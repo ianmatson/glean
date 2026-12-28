@@ -21,6 +21,14 @@ The Workers job on Chrome and the WebKit app job run the [two-profile sync test]
 
 To check a release locally, use the exact commit and run `npm ci`, `npm run verify`, then `npm run smoke`. The last command reads the public sites. A local build of a different commit may differ from production.
 
+## Production diagnostics
+
+Only the production app Worker forwards events from the two Glean sites to PostHog. The GitHub `production` environment holds the Glean project's ingestion token as `POSTHOG_PROJECT_TOKEN` and its regional API origin as `POSTHOG_HOST`. Use the public project token, never a personal API key. The release step sets these Worker variables and the short commit SHA. Removing the token and redeploying disables forwarding. Local development and CI leave it off.
+
+The [event list](../packages/telemetry/events.ts) covers screen visits, links to the app, import milestones, lesson creation, recording, practice, sync failures and errors. A random visit ID lives only in memory until reload. The client skips offline events, automated browsers, Do Not Track and Global Privacy Control. The [Worker](../apps/api/src/telemetry.ts) rejects arbitrary strings and additional properties. Exception frames contain bundle coordinates only. No replay script, URL parameters, lesson text, media, files, email addresses or account IDs are included.
+
+For a failed import, filter events by visit and attempt number and look for the last phase and progress checkpoint before a cancellation, failure or exception. A visit can end without a final event if the process stops or connectivity drops. An unfinished sequence alone does not establish a crash. Use `telemetry_check` for manual delivery checks to keep them out of the product counts.
+
 ## Account service
 
 Only the app Worker binds to the `glean-accounts` D1 database, the sender `signin@glean.ianm.app`, the private `glean-private-library` R2 bucket and rate limiters for sign-in and sync. The [local](../apps/api/wrangler.jsonc) and [production](../infra/app.jsonc) manifests describe the same bindings. Local development emulates all bindings. Keep remote binding flags off in local and test configurations.

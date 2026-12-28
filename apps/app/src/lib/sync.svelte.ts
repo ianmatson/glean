@@ -6,6 +6,7 @@ import { recorder } from './recorder.svelte';
 import { synchronize } from './sync-engine';
 import { meta } from './sync-files';
 import { SyncError } from './sync-wire';
+import { report as reportError, track } from '../../../../packages/telemetry/browser';
 
 export type SyncStatus = 'off' | 'pending' | 'syncing' | 'synced' | 'offline' | 'error' | 'full' | 'deviceFull' | 'signin';
 const LAST = 'cloud-last';
@@ -39,6 +40,7 @@ class Sync {
   #timer?: ReturnType<typeof setTimeout>;
   #retry = 3000;
   #dirty = false;
+  #reportedFailure = false;
   #since = 0;
   #channel?: BroadcastChannel;
 
@@ -172,6 +174,8 @@ class Sync {
         await store.commit([meta(LAST, at)]);
         this.lastSync = at;
         this.status = 'synced';
+        if (this.#reportedFailure) track('sync_recovered');
+        this.#reportedFailure = false;
         this.#retry = 3000;
         this.#channel?.postMessage('updated');
       });
@@ -190,6 +194,11 @@ class Sync {
         this.status = !navigator.onLine || error instanceof TypeError ? 'offline' : 'error';
         next = code === 429 ? MINUTE : this.#retry;
         this.#retry = Math.min(MINUTE, this.#retry * 2);
+      }
+      if (!this.#reportedFailure && (this.status === 'error' || this.status === 'deviceFull' || this.status === 'full')) {
+        this.#reportedFailure = true;
+        track('sync_failed', { status: code });
+        reportError('sync', error);
       }
     } finally {
       this.#active = undefined;

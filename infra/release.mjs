@@ -78,7 +78,15 @@ function upload(site, sha) {
   const dir = mkdtempSync(join(tmpdir(), 'glean-'))
   try {
     const output = join(dir, 'wrangler.jsonl')
-    wrangler(site, ['versions', 'upload', '--message', 'Glean ' + sha, '--tag', 'git-' + sha.slice(0, 12)],
+    // Inject the public ingestion token at release time. Build artifacts
+    // and preview builds never need access to the production project.
+    const vars = []
+    if (site === 'app' && process.env.POSTHOG_PROJECT_TOKEN) {
+      const { POSTHOG_PROJECT_TOKEN: token, POSTHOG_HOST: host } = process.env
+      assert.ok(/^phc_[\w-]+$/.test(token) && /^https:\/\/(us|eu)\.i\.posthog\.com$/.test(host ?? ''), 'Invalid PostHog project configuration')
+      vars.push('--var', 'POSTHOG_PROJECT_TOKEN:' + token, '--var', 'POSTHOG_HOST:' + host, '--var', 'GLEAN_RELEASE:' + sha.slice(0, 12))
+    }
+    wrangler(site, ['versions', 'upload', '--message', 'Glean ' + sha, '--tag', 'git-' + sha.slice(0, 12), ...vars],
       { env: { WRANGLER_OUTPUT_FILE_PATH: output } })
     const entries = readFileSync(output, 'utf8').trim().split('\n').map(line => JSON.parse(line))
     const item = entries.find(entry => entry.type === 'version-upload' && entry.worker_name === 'glean-' + site)
